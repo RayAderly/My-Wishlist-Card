@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My wishlist</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>My wishlist</h1>
+        <div id="headerUserArea" class="header-user-area"></div>
+    </header>
+
+    <div class="app-layout">
+        <aside>
+            <button id="homeNavBtn" class="nav-btn active" onclick="switchView('home')">
+                <span>🏠 Главная</span>
+            </button>
+            <button id="dreamNavBtn" class="nav-btn" onclick="switchView('dream')">
+                <span>✨ Dream cards</span>
+                <span id="dreamCount" class="count-badge">0</span>
+            </button>
+            <button id="myCardsNavBtn" class="nav-btn" onclick="switchView('my-cards')">
+                <span>🃏 My cards</span>
+                <span id="myCardsCount" class="count-badge">0</span>
+            </button>
+            <button id="catalogNavBtn" class="nav-btn" onclick="switchView('cards')">
+                <span>🌐 Cards</span>
+                <span id="catalogCount" class="count-badge">0</span>
+            </button>
+            <button id="usersNavBtn" class="nav-btn" onclick="switchView('users')">
+                <span>👥 Друзья и люди</span>
+            </button>
+
+            <div class="menu-section-title">Мои папки</div>
+            <div id="foldersList" class="folders-list"></div>
+
+            <button class="create-folder-btn" onclick="switchView('create-folder')">
+                + Создать папку
+            </button>
+        </aside>
+
+        <main id="mainContent"></main>
+    </div>
+
+    <input type="file" id="bannerFileInput" accept="image/*" style="display: none;">
+
+    <div id="customModalBackdrop" class="modal-backdrop">
+        <div class="modal-window">
+            <h3 id="modalTitle" class="modal-title">Заголовок</h3>
+            <p id="modalMessage" class="modal-message"></p>
+            <input type="text" id="modalInput" class="modal-input">
+            <div class="modal-actions">
+                <button type="button" id="modalCancelBtn" class="modal-btn-cancel">Отмена</button>
+                <button type="button" id="modalConfirmBtn" class="modal-btn-confirm">Подтвердить</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
