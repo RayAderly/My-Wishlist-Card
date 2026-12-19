@@ -2762,7 +2762,7 @@ function openGroupSettingsModal(chat) {
     };
 }
 
-function renderMain() {
+async async async function renderMain() {
   const main = document.getElementById('mainContent');
   main.innerHTML = '';
 
