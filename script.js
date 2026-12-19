@@ -850,7 +850,7 @@ function renderHeaderUser() {
         accItem.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px;';
 
         const leftInfo = document.createElement('div');
-        leftInfo.style.cssText = 'display:flex; align-items:center; gap:8px; overflow:hidden;';
+        leftInfo.style.cssText = 'display:flex; align-items:center; gap:8px; overflow:hidden; flex:1;';
 
         const miniAva = document.createElement('img');
         miniAva.src = acc.avatar || DEFAULT_AVATAR;
@@ -858,17 +858,29 @@ function renderHeaderUser() {
         miniAva.style.cssText = 'width:24px; height:24px; border-radius:50%; object-fit:cover; flex-shrink:0;';
 
         const textWrap = document.createElement('div');
-        textWrap.style.cssText = 'display:flex; flex-direction:column; overflow:hidden;';
+        textWrap.style.cssText = 'display:flex; flex-direction:column; overflow:hidden; flex:1;';
+
+        const nameRow = document.createElement('div');
+        nameRow.style.cssText = 'display:flex; align-items:center; gap:5px; overflow:hidden;';
 
         const accName = document.createElement('span');
         accName.style.cssText = 'font-size:13px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
         accName.textContent = acc.nickname + (isCurrent ? ' ✓' : '');
+        nameRow.appendChild(accName);
+
+        if (acc.role === 'creator' || acc.role === 'moderator') {
+            const roleBadge = document.createElement('span');
+            roleBadge.className = 'role-badge ' + acc.role;
+            roleBadge.style.cssText = 'font-size:9px; padding:1px 6px; flex-shrink:0;';
+            roleBadge.textContent = acc.role === 'creator' ? 'Создатель' : 'Модератор';
+            nameRow.appendChild(roleBadge);
+        }
 
         const accMail = document.createElement('span');
         accMail.style.cssText = `font-size:10px; opacity:${isCurrent ? '0.85' : '0.65'}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;`;
         accMail.textContent = acc.email;
 
-        textWrap.append(accName, accMail);
+        textWrap.append(nameRow, accMail);
         leftInfo.append(miniAva, textWrap);
         accItem.appendChild(leftInfo);
 
