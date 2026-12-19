@@ -1074,6 +1074,14 @@ function renderHeaderUser() {
         syncBtn.style.cssText = 'padding:6px 12px; font-size:12px; cursor:pointer; position:relative; z-index:10;';
         syncBtn.textContent = '☁️ Синхронизировать';
         syncBtn.onclick = async () => {
+            const confirmed = await openCustomModal({
+                title: '☁️ Синхронизировать?',
+                message: 'Данные профилей, биндеров и карт будут обновлены и сохранены в облаке.',
+                showInput: false,
+                confirmText: 'Да'
+            });
+            if (!confirmed) return;
+
             syncBtn.disabled = true;
             syncBtn.textContent = '⏳ Загрузка...';
             try {
