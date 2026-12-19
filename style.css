@@ -2444,3 +2444,34 @@ html.theme-black .group-search-input {
     background-color: var(--surface-soft) !important;
     color: var(--text-dark) !important;
 }
+
+/* === МОДАЛЬНОЕ ОКНО ПРОВЕРКИ ЗАЯВКИ НА КАРТУ === */
+.review-modal-body {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    gap: 20px;
+    align-items: stretch;
+}
+
+@media (max-width: 650px) {
+    .review-modal-body {
+        grid-template-columns: 1fr;
+    }
+}
+
+.review-modal-img {
+    width: 100%;
+    aspect-ratio: 55 / 85;
+    object-fit: cover;
+    border-radius: 16px;
+    border: 2px solid var(--accent);
+}
+
+.review-modal-info {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--text-dark);
+}

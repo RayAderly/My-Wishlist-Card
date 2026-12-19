@@ -1,6 +1,6 @@
 let db = null;
 const DB_NAME = 'KpopWishlistDB';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const DEFAULT_ACCENT_HEX = '#758850';
 const DEFAULT_AVATAR = "data:image/svg+xml;utf8,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23eef1ef'/><circle cx='50' cy='38' r='18' fill='%23758850'/><path d='M20 88c0-17 13-28 30-28s30 11 30 28' fill='%23758850'/></svg>";
 const CREATOR_EMAIL = 'veronikanarch@gmail.com';
@@ -427,9 +427,10 @@ async function syncAllCloudData() {
         }
     }
 	
-	    const [cloudChats, cloudMessages] = await Promise.all([
+    const [cloudChats, cloudMessages, cloudPending] = await Promise.all([
         sbSelect('chats', '?select=*&order=updated_at.desc'),
-        sbSelect('messages', '?select=*&order=created_at.asc')
+        sbSelect('messages', '?select=*&order=created_at.asc'),
+        sbSelect('pending_cards', '?select=*&order=created_at.desc')
     ]);
 
     if (Array.isArray(cloudChats)) {
@@ -464,6 +465,28 @@ async function syncAllCloudData() {
             }
         }
         state.messages = mergedMsgs.sort((a, b) => a.createdAt - b.createdAt);
+    }
+
+    if (Array.isArray(cloudPending)) {
+        const pendingMap = new Map();
+        for (const r of cloudPending) {
+            const mapped = {
+                id: r.id,
+                image: r.image,
+                caption: r.caption || '',
+                group: r.group || '',
+                album: r.album || '',
+                cardType: r.card_type || 'album',
+                store: r.store || '',
+                version: r.version || '',
+                isWish: Boolean(r.is_wish),
+                createdBy: r.created_by || '',
+                createdAt: Number(r.created_at || Date.now())
+            };
+            pendingMap.set(mapped.id, mapped);
+            await dbPutLocal('pendingCards', mapped);
+        }
+        state.pendingCards = [...pendingMap.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
 
     if (state.currentUser) {
@@ -599,10 +622,11 @@ let state = {
     users: [],
     allFolders: [],
     allUserCards: [],
+    pendingCards: [],
+    groups: [],
     folders: [],
     myCards: [],
     globalCards: [],
-    groups: [],
     albums: [],
     versions: [],
     stores: [],
@@ -847,13 +871,15 @@ function initDB() {
             const storesToCreate = [
                 { name: 'users', key: 'id' },
                 { name: 'folders', key: 'id' },
-                { name: 'cards', key: 'id' },
-                { name: 'globalCards', key: 'id' },
-                { name: 'groups', key: 'name' },
                 { name: 'albums', key: 'id' },
                 { name: 'versions', key: 'id' },
                 { name: 'stores', key: 'name' },
                 { name: 'chats', key: 'id' },
+				{ name: 'cards', key: 'id' },
+                { name: 'globalCards', key: 'id' },
+                { name: 'pendingCards', key: 'id' },
+                { name: 'groups', key: 'name' },
+
                 { name: 'messages', key: 'id' }
             ];
             storesToCreate.forEach(s => {
@@ -1058,8 +1084,9 @@ async function startApp() {
     await initDB();
     state.users = await dbGetAll('users');
     state.allFolders = await dbGetAll('folders');
-    state.allUserCards = await dbGetAll('cards');
+	state.allUserCards = await dbGetAll('cards');
     state.globalCards = await dbGetAll('globalCards');
+    state.pendingCards = await dbGetAll('pendingCards');
 
     const savedGroups = await dbGetAll('groups');
     state.groups = savedGroups.map(g => g.name).sort((a, b) => a.localeCompare(b));
@@ -1516,7 +1543,7 @@ function switchView(viewId) {
     state.currentView = viewId;
     state.binderPage = 0;
 
-        if (['cards', 'add-card', 'home', 'users', 'profile', 'auth', 'messages'].includes(viewId)) {
+            if (['cards', 'add-card', 'home', 'users', 'profile', 'auth', 'messages', 'review-cards'].includes(viewId)) {
         syncAllCloudData().then(() => {
             renderHeaderUser();
             renderSidebar();
@@ -1597,6 +1624,38 @@ function renderSidebar() {
 
         foldersList.appendChild(btn);
     });
+	
+	    const oldModSection = document.getElementById('modSidebarSection');
+    if (oldModSection) oldModSection.remove();
+
+    if (isModeratorOrCreator()) {
+        const modWrap = document.createElement('div');
+        modWrap.id = 'modSidebarSection';
+        modWrap.style.cssText = 'display:flex; flex-direction:column; gap:6px; margin-top:8px;';
+
+        const modTitle = document.createElement('div');
+        modTitle.className = 'menu-section-title';
+        modTitle.textContent = 'Проверка';
+
+        const reviewBtn = document.createElement('div');
+        reviewBtn.className = 'nav-btn' + (state.currentView === 'review-cards' ? ' active' : '');
+        reviewBtn.onclick = () => switchView('review-cards');
+
+        const leftLabel = document.createElement('span');
+        leftLabel.textContent = '🛡 Проверка карт';
+
+        const countSpan = document.createElement('span');
+        countSpan.className = 'count-badge';
+        countSpan.textContent = state.pendingCards.length;
+
+        reviewBtn.append(leftLabel, countSpan);
+        modWrap.append(modTitle, reviewBtn);
+
+        const asideEl = foldersList.closest('aside') || foldersList.parentElement;
+        if (asideEl) {
+            asideEl.appendChild(modWrap);
+        }
+    }
 }
 function openCustomModal({ title, message = '', showInput = false, defaultValue = '', confirmText = 'Подтвердить' }) {
     return new Promise((resolve) => {
@@ -2310,7 +2369,7 @@ detailHolder.appendChild(storePicker.element);
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.className = 'btn-primary';
-    saveBtn.textContent = 'Сохранить карту';
+    saveBtn.textContent = 'Отправить на проверку';
     saveBtn.onclick = async () => {
         selectedGroup = groupPicker.input.value.trim();
         selectedAlbum = albumPicker.input.value.trim();
@@ -2408,34 +2467,12 @@ detailHolder.appendChild(storePicker.element);
         if (!isClean) return;
 
         saveBtn.disabled = true;
-        saveBtn.textContent = 'Сохранение...';
+        saveBtn.textContent = 'Отправка...';
 
         try {
-            await ensureTaxonomyEntry({
-                group: selectedGroup,
-                album: selectedAlbum,
-                cardType,
-                store: selectedStore,
-                version: selectedVersion
-            });
-
-            const globalId = 'gcard_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-            const globalCard = {
-                id: globalId,
-                image: imageBase64,
-                caption: captionInput.value.trim(),
-                group: selectedGroup,
-                album: selectedAlbum,
-                cardType,
-                store: cardType === 'pob' ? selectedStore : '',
-                version: cardType === 'album' ? selectedVersion : '',
-                createdBy: state.currentUser.id
-            };
-
-            const myCard = {
-                id: 'card_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                ownerId: state.currentUser.id,
-                globalId,
+            const pendingId = 'pcard_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            const pendingCard = {
+                id: pendingId,
                 image: imageBase64,
                 caption: captionInput.value.trim(),
                 group: selectedGroup,
@@ -2444,36 +2481,41 @@ detailHolder.appendChild(storePicker.element);
                 store: cardType === 'pob' ? selectedStore : '',
                 version: cardType === 'album' ? selectedVersion : '',
                 isWish: wishCheck.checked,
-                binderIds: []
+                createdBy: state.currentUser.id,
+                createdAt: Date.now()
             };
 
-            await dbPutLocal('globalCards', globalCard);
-            const okCloud = await sbUpsert('global_cards', {
-                id: globalCard.id,
-                image: globalCard.image,
-                caption: globalCard.caption,
-                group: globalCard.group,
-                album: globalCard.album,
-                card_type: globalCard.cardType,
-                store: globalCard.store,
-                version: globalCard.version,
-                created_by: globalCard.createdBy
+            await dbPutLocal('pendingCards', pendingCard);
+            const okCloud = await sbUpsert('pending_cards', {
+                id: pendingCard.id,
+                image: pendingCard.image,
+                caption: pendingCard.caption,
+                group: pendingCard.group,
+                album: pendingCard.album,
+                card_type: pendingCard.cardType,
+                store: pendingCard.store,
+                version: pendingCard.version,
+                is_wish: pendingCard.isWish,
+                created_by: pendingCard.createdBy,
+                created_at: pendingCard.createdAt
             });
+
             if (!okCloud) {
-                console.warn('Не удалось сразу отправить global_cards в Supabase, сохранено локально');
+                console.warn('Не удалось сразу отправить заявку в Supabase, сохранено локально');
             }
-            state.globalCards.unshift(globalCard);
 
-            await dbPut('cards', myCard);
-            state.allUserCards.unshift(myCard);
-            syncCurrentUserCollections();
-
+            state.pendingCards.unshift(pendingCard);
             renderSidebar();
+
+            await showSiteAlert(
+                'Ваша карта отправлена на проверку администрации. После одобрения она появится в общей базе Cards и вашей коллекции!',
+                '⏳ Отправлено на проверку'
+            );
             onSaved();
         } catch (err) {
             saveBtn.disabled = false;
-            saveBtn.textContent = 'Сохранить карту';
-            await showSiteAlert('Ошибка при сохранении карты: ' + err.message, 'Ошибка');
+            saveBtn.textContent = 'Отправить на проверку';
+            await showSiteAlert('Ошибка при отправке на проверку: ' + err.message, 'Ошибка');
         }
     };
 
@@ -2493,8 +2535,8 @@ function createCardElement(card, { mode = 'binder', binderId = null } = {}) {
 
     const cardBox = document.createElement('div');
     const isWish = Boolean(card.isWish);
-    const isReadonlyMode = mode === 'catalog' || mode === 'readonly';
-    cardBox.className = 'kpop-card ' + (mode === 'catalog' ? 'is-have' : (isWish ? 'is-wish' : 'is-have'));
+	const isReadonlyMode = mode === 'catalog' || mode === 'readonly' || mode === 'review';
+    cardBox.className = 'kpop-card ' + ((mode === 'catalog' || mode === 'review') ? 'is-have' : (isWish ? 'is-wish' : 'is-have'));
 
     const img = document.createElement('img');
     img.src = card.image;
@@ -2626,6 +2668,43 @@ function createCardElement(card, { mode = 'binder', binderId = null } = {}) {
                 col.appendChild(removeGlobalBtn);
             }
         }
+		
+		          if (mode === 'review') {
+              cardBox.style.cursor = 'pointer';
+              cardBox.onclick = () => openReviewCardDetailModal(card);
+
+              const author = state.users.find(u => u.id === card.createdBy);
+              if (author) {
+                  const authorTag = document.createElement('div');
+                  authorTag.className = 'folder-tag';
+                  authorTag.textContent = `Заявка от: ${author.nickname}`;
+                  col.appendChild(authorTag);
+              }
+
+              const openBtn = document.createElement('button');
+              openBtn.type = 'button';
+              openBtn.className = 'card-action-btn';
+              openBtn.textContent = '🔍 Открыть карту';
+              openBtn.onclick = () => openReviewCardDetailModal(card);
+              col.appendChild(openBtn);
+
+              const approveBtn = document.createElement('button');
+              approveBtn.type = 'button';
+              approveBtn.className = 'card-action-btn';
+              approveBtn.style.cssText = 'background:var(--accent); color:#ffffff;';
+              approveBtn.textContent = '✅ Сохранить карту в базу';
+              approveBtn.onclick = () => approvePendingCard(card);
+              col.appendChild(approveBtn);
+
+              const rejectBtn = document.createElement('button');
+              rejectBtn.type = 'button';
+              rejectBtn.className = 'card-action-btn';
+              rejectBtn.style.cssText = 'border-color:#c93b3b; color:#c93b3b;';
+              rejectBtn.textContent = '❌ Отклонить заявку';
+              rejectBtn.onclick = () => rejectPendingCard(card);
+              col.appendChild(rejectBtn);
+          }
+
     } else {
         const captionInput = document.createElement('textarea');
         captionInput.className = 'card-caption';
@@ -3054,6 +3133,241 @@ async function deleteGlobalCard(globalId) {
   renderSidebar();
   renderMain();
   await showSiteAlert('Карта удалена из общей базы, а отчёт отправлен автору через Помощника сайта.', 'Готово');
+}
+
+async function approvePendingCard(pendingCard) {
+    if (!isModeratorOrCreator() || !pendingCard) return;
+
+    await ensureTaxonomyEntry({
+        group: pendingCard.group,
+        album: pendingCard.album,
+        cardType: pendingCard.cardType,
+        store: pendingCard.store,
+        version: pendingCard.version
+    });
+
+    const globalId = 'gcard_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    const globalCard = {
+        id: globalId,
+        image: pendingCard.image,
+        caption: pendingCard.caption || '',
+        group: pendingCard.group || '',
+        album: pendingCard.album || '',
+        cardType: pendingCard.cardType || 'album',
+        store: pendingCard.cardType === 'pob' ? (pendingCard.store || '') : '',
+        version: pendingCard.cardType === 'album' ? (pendingCard.version || '') : '',
+        createdBy: pendingCard.createdBy
+    };
+
+    await dbPutLocal('globalCards', globalCard);
+    await sbUpsert('global_cards', {
+        id: globalCard.id,
+        image: globalCard.image,
+        caption: globalCard.caption,
+        group: globalCard.group,
+        album: globalCard.album,
+        card_type: globalCard.cardType,
+        store: globalCard.store,
+        version: globalCard.version,
+        created_by: globalCard.createdBy
+    });
+    state.globalCards.unshift(globalCard);
+
+    if (pendingCard.createdBy) {
+        const authorCard = {
+            id: 'card_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            ownerId: pendingCard.createdBy,
+            globalId,
+            image: pendingCard.image,
+            caption: pendingCard.caption || '',
+            group: pendingCard.group || '',
+            album: pendingCard.album || '',
+            cardType: pendingCard.cardType || 'album',
+            store: pendingCard.cardType === 'pob' ? (pendingCard.store || '') : '',
+            version: pendingCard.cardType === 'album' ? (pendingCard.version || '') : '',
+            isWish: Boolean(pendingCard.isWish),
+            binderIds: []
+        };
+        await dbPut('cards', authorCard);
+        state.allUserCards.unshift(authorCard);
+    }
+
+    await sbDeleteById('pending_cards', pendingCard.id);
+    await dbDelete('pendingCards', pendingCard.id);
+    state.pendingCards = state.pendingCards.filter(c => c.id !== pendingCard.id);
+
+    syncCurrentUserCollections();
+    renderSidebar();
+    renderMain();
+    await showSiteAlert('Карта одобрена и успешно добавлена в общую базу Cards!', '✅ Сохранено в базу');
+}
+
+async function rejectPendingCard(pendingCard) {
+    if (!isModeratorOrCreator() || !pendingCard) return;
+
+    const report = await new Promise((resolve) => {
+        const backdrop = document.getElementById('customModalBackdrop');
+        const modalWindow = backdrop.querySelector('.modal-window');
+        const titleEl = document.getElementById('modalTitle');
+        const msgEl = document.getElementById('modalMessage');
+        const inputEl = document.getElementById('modalInput');
+        const cancelBtn = document.getElementById('modalCancelBtn');
+        const confirmBtn = document.getElementById('modalConfirmBtn');
+
+        titleEl.textContent = '❌ Отклонение заявки на карту';
+        msgEl.style.display = 'block';
+        msgEl.textContent = 'Заполните отчёт для автора карты (если оставить поле пустым, поставится прочерк «—»):';
+        inputEl.style.display = 'none';
+        confirmBtn.textContent = 'Отклонить и отправить отчёт';
+
+        const formWrap = document.createElement('div');
+        formWrap.style.cssText = 'display:flex; flex-direction:column; gap:10px;';
+
+        const reasonLabel = document.createElement('label');
+        reasonLabel.style.cssText = 'font-size:13px; font-weight:700; color:var(--text-dark);';
+        reasonLabel.textContent = 'Причина отклонения карты:';
+
+        const reasonInput = document.createElement('textarea');
+        reasonInput.className = 'modal-input';
+        reasonInput.rows = 2;
+        reasonInput.placeholder = 'Например: дубликат уже существующей карты, низкое качество фото или неверный альбом...';
+
+        const fixLabel = document.createElement('label');
+        fixLabel.style.cssText = 'font-size:13px; font-weight:700; color:var(--text-dark);';
+        fixLabel.textContent = 'Как это можно исправить:';
+
+        const fixInput = document.createElement('textarea');
+        fixInput.className = 'modal-input';
+        fixInput.rows = 2;
+        fixInput.placeholder = 'Например: обрежьте лишние поля на фото и укажите верную версию альбома...';
+
+        formWrap.append(reasonLabel, reasonInput, fixLabel, fixInput);
+        modalWindow.insertBefore(formWrap, modalWindow.querySelector('.modal-actions'));
+        backdrop.classList.add('open');
+        setTimeout(() => reasonInput.focus(), 30);
+
+        const cleanup = (result) => {
+            backdrop.classList.remove('open');
+            formWrap.remove();
+            cancelBtn.onclick = null;
+            confirmBtn.onclick = null;
+            backdrop.onclick = null;
+            resolve(result);
+        };
+
+        cancelBtn.onclick = () => cleanup(null);
+        backdrop.onclick = (e) => { if (e.target === backdrop) cleanup(null); };
+        confirmBtn.onclick = () => {
+            cleanup({
+                reason: reasonInput.value.trim() || '—',
+                howToFix: fixInput.value.trim() || '—'
+            });
+        };
+    });
+
+    if (!report) return;
+
+    await sbDeleteById('pending_cards', pendingCard.id);
+    await dbDelete('pendingCards', pendingCard.id);
+    state.pendingCards = state.pendingCards.filter(c => c.id !== pendingCard.id);
+
+    if (pendingCard.createdBy) {
+        const cardDetails = [pendingCard.group, pendingCard.album, pendingCard.caption]
+            .filter(Boolean)
+            .join(' • ');
+        const cardTitle = cardDetails ? `«${cardDetails}»` : 'без названия';
+
+        const notificationText =
+            `❌ Ваша заявка на добавление карты ${cardTitle} была отклонена администрацией сайта.\n\n` +
+            `Причина отклонения: ${report.reason}\n\n` +
+            `Как можно исправить: ${report.howToFix}`;
+
+        await sendHelperNotificationToUser(pendingCard.createdBy, notificationText);
+    }
+
+    renderSidebar();
+    renderMain();
+    await showSiteAlert('Заявка отклонена, а отчёт отправлен автору через Помощника сайта.', 'Готово');
+}
+
+function openReviewCardDetailModal(pendingCard) {
+    if (!isModeratorOrCreator() || !pendingCard) return;
+
+    const backdrop = document.getElementById('customModalBackdrop');
+    const modalWindow = backdrop.querySelector('.modal-window');
+    const titleEl = document.getElementById('modalTitle');
+    const msgEl = document.getElementById('modalMessage');
+    const inputEl = document.getElementById('modalInput');
+    const cancelBtn = document.getElementById('modalCancelBtn');
+    const confirmBtn = document.getElementById('modalConfirmBtn');
+
+    modalWindow.classList.add('modal-wide');
+    titleEl.textContent = '🔍 Проверка заявки на карту';
+    msgEl.style.display = 'none';
+    inputEl.style.display = 'none';
+    confirmBtn.style.display = 'none';
+    cancelBtn.textContent = 'Закрыть';
+
+    const author = state.users.find(u => u.id === pendingCard.createdBy);
+    const wrap = document.createElement('div');
+    wrap.className = 'review-modal-body';
+
+    const img = document.createElement('img');
+    img.src = pendingCard.image;
+    img.className = 'review-modal-img';
+
+    const infoCol = document.createElement('div');
+    infoCol.className = 'review-modal-info';
+    infoCol.innerHTML = `
+        <div><b>Группа:</b> ${pendingCard.group || '—'}</div>
+        <div><b>Альбом:</b> ${pendingCard.album || '—'}</div>
+        <div><b>Тип:</b> ${pendingCard.cardType === 'pob' ? 'POB (Предзаказ)' : 'Альбомная карта'}</div>
+        <div><b>${pendingCard.cardType === 'pob' ? 'Магазин:' : 'Версия:'}</b> ${(pendingCard.cardType === 'pob' ? pendingCard.store : pendingCard.version) || '—'}</div>
+        <div><b>Описание:</b> ${pendingCard.caption || 'Без подписи'}</div>
+        <div><b>Отправил(а):</b> ${author ? author.nickname : 'Пользователь'}</div>
+    `;
+
+    const actionBtns = document.createElement('div');
+    actionBtns.style.cssText = 'display:flex; flex-direction:column; gap:10px; margin-top:auto;';
+
+    const approveBtn = document.createElement('button');
+    approveBtn.type = 'button';
+    approveBtn.className = 'btn-primary';
+    approveBtn.textContent = '✅ Сохранить карту в базу';
+    approveBtn.onclick = async () => {
+        cleanup();
+        await approvePendingCard(pendingCard);
+    };
+
+    const rejectBtn = document.createElement('button');
+    rejectBtn.type = 'button';
+    rejectBtn.className = 'btn-secondary';
+    rejectBtn.style.cssText = 'border-color:#c93b3b; color:#c93b3b;';
+    rejectBtn.textContent = '❌ Отклонить заявку';
+    rejectBtn.onclick = async () => {
+        cleanup();
+        await rejectPendingCard(pendingCard);
+    };
+
+    actionBtns.append(approveBtn, rejectBtn);
+    infoCol.appendChild(actionBtns);
+    wrap.append(img, infoCol);
+
+    modalWindow.insertBefore(wrap, modalWindow.querySelector('.modal-actions'));
+    backdrop.classList.add('open');
+
+    const cleanup = () => {
+        backdrop.classList.remove('open');
+        modalWindow.classList.remove('modal-wide');
+        confirmBtn.style.display = '';
+        cancelBtn.textContent = 'Отмена';
+        wrap.remove();
+        cancelBtn.onclick = null;
+        backdrop.onclick = null;
+    };
+
+    cancelBtn.onclick = cleanup;
+    backdrop.onclick = (e) => { if (e.target === backdrop) cleanup(); };
 }
 
 async function toggleCardWishStatus(cardId, isWish) {
@@ -4773,6 +5087,61 @@ localStorage.setItem('binder_color_' + newFolder.id, binderColorPicker.getValue(
 /* 6. Добавление новой карты */
 if (state.currentView === 'add-card') {
   renderAddCardForm(main, () => switchView('my-cards'));
+  return;
+}
+
+/* 6.5. Папка «Проверка карт» (только для создателя и модераторов) */
+if (state.currentView === 'review-cards') {
+  if (!isModeratorOrCreator()) {
+    switchView('home');
+    return;
+  }
+
+  const titleRow = document.createElement('div');
+  titleRow.className = 'page-title-row';
+
+  const heading = document.createElement('h2');
+  heading.className = 'page-title';
+  heading.textContent = '🛡 Проверка карт';
+
+  titleRow.appendChild(heading);
+  main.appendChild(titleRow);
+
+  const reviewFilter = { query: '', group: '', album: '', type: '', detail: '' };
+  const resultsContainer = document.createElement('div');
+
+  const renderReviewGrid = () => {
+    resultsContainer.innerHTML = '';
+    const filtered = applyCardFilters(state.pendingCards, reviewFilter);
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = 'Новых заявок на проверку карт пока нет.';
+      resultsContainer.appendChild(empty);
+    } else {
+      const grid = document.createElement('div');
+      grid.className = 'cards-grid catalog-cards-grid';
+      filtered.forEach(card => grid.appendChild(createCardElement(card, { mode: 'review' })));
+      resultsContainer.appendChild(grid);
+    }
+  };
+
+  const renderReviewFilters = () => {
+    const oldBar = main.querySelector('.filter-panel');
+    const newBar = buildFilterBar(state.pendingCards, reviewFilter, (isTextSearch) => {
+      if (!isTextSearch) renderReviewFilters();
+      renderReviewGrid();
+    });
+    if (oldBar) {
+      oldBar.replaceWith(newBar);
+    } else {
+      main.appendChild(newBar);
+    }
+  };
+
+  renderReviewFilters();
+  main.appendChild(resultsContainer);
+  renderReviewGrid();
   return;
 }
 
