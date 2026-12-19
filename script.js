@@ -4309,9 +4309,28 @@ if (state.currentView === 'messages') {
         const savedChatWallpaper = localStorage.getItem(chatWallpaperKey)
             || localStorage.getItem('chat_global_bg_' + uid)
             || '';
-        const savedChatPos = localStorage.getItem(chatWallpaperPosKey)
+        let currentPosStr = localStorage.getItem(chatWallpaperPosKey)
             || localStorage.getItem('chat_global_bg_pos_' + uid)
-            || 'center';
+            || '50% 50%';
+
+        // Переводим старые текстовые значения в проценты, если они были сохранены ранее
+        const legacyPosMap = {
+            center: '50% 50%',
+            top: '50% 0%',
+            bottom: '50% 100%',
+            left: '0% 50%',
+            right: '100% 50%'
+        };
+        if (legacyPosMap[currentPosStr]) currentPosStr = legacyPosMap[currentPosStr];
+
+        const parsePosPercent = (str) => {
+            const parts = (str || '50% 50%').split(/\s+/);
+            return {
+                x: Math.min(100, Math.max(0, parseFloat(parts[0]) || 50)),
+                y: Math.min(100, Math.max(0, parseFloat(parts[1]) || 50))
+            };
+        };
+        let posCoords = parsePosPercent(currentPosStr);
 
         const winHeader = document.createElement('div');
         winHeader.className = 'chat-window-header';
@@ -4372,11 +4391,14 @@ if (state.currentView === 'messages') {
             if (!file) return;
             const imgData = await processImageFile(file, 1280);
             try {
+                posCoords = { x: 50, y: 50 };
+                currentPosStr = '50% 50%';
                 localStorage.setItem(chatWallpaperKey, imgData);
+                localStorage.setItem(chatWallpaperPosKey, currentPosStr);
                 msgsArea.style.backgroundImage = 'url("' + imgData + '")';
-                msgsArea.style.backgroundPosition = posSelect.value || 'center';
+                msgsArea.style.backgroundPosition = currentPosStr;
                 clearWpBtn.style.display = 'inline-flex';
-                posSelect.style.display = 'inline-block';
+                moveWpBtn.style.display = 'inline-flex';
             } catch {
                 await showSiteAlert('Фото слишком большое для сохранения в памяти браузера.', 'Ошибка размера');
             }
@@ -4388,44 +4410,35 @@ if (state.currentView === 'messages') {
         wpBtn.textContent = '🖼 Обои';
         wpBtn.onclick = () => wpInput.click();
 
-        // 3. Положение обоев (верх / центр / низ / слева / справа)
-        const posSelect = document.createElement('select');
-        posSelect.className = 'filter-select';
-        posSelect.style.cssText = 'height:36px; min-width:auto; padding:0 10px; font-size:12px;';
-        posSelect.title = 'Положение картинки обоев';
-        posSelect.style.display = savedChatWallpaper ? 'inline-block' : 'none';
+        // 3. Кнопка свободного перетаскивания обоев мышью/пальцем
+        let isMoveMode = false;
+        const moveWpBtn = document.createElement('button');
+        moveWpBtn.type = 'button';
+        moveWpBtn.className = 'rename-folder-btn';
+        moveWpBtn.textContent = '✋ Двигать обои';
+        moveWpBtn.style.display = savedChatWallpaper ? 'inline-flex' : 'none';
 
-        [
-            { value: 'center', label: 'Положение: Центр' },
-            { value: 'top', label: 'Положение: Верх' },
-            { value: 'bottom', label: 'Положение: Низ' },
-            { value: 'left', label: 'Положение: Слева' },
-            { value: 'right', label: 'Положение: Справа' }
-        ].forEach(opt => {
-            const o = document.createElement('option');
-            o.value = opt.value;
-            o.textContent = opt.label;
-            if (opt.value === savedChatPos) o.selected = true;
-            posSelect.appendChild(o);
-        });
-
-        posSelect.onchange = () => {
-            localStorage.setItem(chatWallpaperPosKey, posSelect.value);
-            msgsArea.style.backgroundPosition = posSelect.value;
+        const toggleMoveMode = (forceState) => {
+            isMoveMode = typeof forceState === 'boolean' ? forceState : !isMoveMode;
+            msgsArea.classList.toggle('moving-wallpaper', isMoveMode);
+            moveWpBtn.classList.toggle('is-active-tool', isMoveMode);
+            moveWpBtn.textContent = isMoveMode ? '✓ Готово' : '✋ Двигать обои';
         };
+        moveWpBtn.onclick = () => toggleMoveMode();
 
-        // 4. Кнопка «Сбросить обои» (вместо крестика)
+        // 4. Кнопка «Сбросить обои»
         const clearWpBtn = document.createElement('button');
         clearWpBtn.type = 'button';
         clearWpBtn.className = 'rename-folder-btn';
         clearWpBtn.textContent = 'Сбросить обои';
         clearWpBtn.style.display = savedChatWallpaper ? 'inline-flex' : 'none';
         clearWpBtn.onclick = () => {
+            if (isMoveMode) toggleMoveMode(false);
             localStorage.removeItem(chatWallpaperKey);
             localStorage.removeItem(chatWallpaperPosKey);
             msgsArea.style.backgroundImage = '';
             clearWpBtn.style.display = 'none';
-            posSelect.style.display = 'none';
+            moveWpBtn.style.display = 'none';
         };
 
         // 5. Кнопка «Применить тему для всех чатов»
@@ -4434,11 +4447,11 @@ if (state.currentView === 'messages') {
         applyAllChatsBtn.className = 'rename-folder-btn';
         applyAllChatsBtn.textContent = 'Применить тему для всех чатов';
         applyAllChatsBtn.onclick = async () => {
+            if (isMoveMode) toggleMoveMode(false);
             const currentColor = localStorage.getItem(chatColorKey) || savedChatColor;
             const currentWp = localStorage.getItem(chatWallpaperKey) || '';
-            const currentPos = posSelect.value || 'center';
+            const currentPos = `${posCoords.x.toFixed(1)}% ${posCoords.y.toFixed(1)}%`;
 
-            // Сохраняем как тему по умолчанию для новых чатов
             localStorage.setItem('chat_global_color_' + uid, currentColor);
             if (currentWp) {
                 localStorage.setItem('chat_global_bg_' + uid, currentWp);
@@ -4448,7 +4461,6 @@ if (state.currentView === 'messages') {
                 localStorage.removeItem('chat_global_bg_pos_' + uid);
             }
 
-            // Копируем во все существующие чаты пользователя
             myChats.forEach(c => {
                 localStorage.setItem('chat_color_' + uid + '_' + c.id, currentColor);
                 if (currentWp) {
@@ -4463,7 +4475,7 @@ if (state.currentView === 'messages') {
             await showSiteAlert('Цвет сообщений, обои и их положение применены ко всем вашим чатам!', 'Тема чата применена');
         };
 
-        headerTools.append(wpBtn, posSelect, clearWpBtn, applyAllChatsBtn, wpInput);
+        headerTools.append(wpBtn, moveWpBtn, clearWpBtn, applyAllChatsBtn, wpInput);
 
         if (activeChat.type === 'group') {
             const settingsBtn = document.createElement('button');
@@ -4483,8 +4495,64 @@ if (state.currentView === 'messages') {
         msgsArea.style.setProperty('--chat-accent', savedChatColor);
         if (savedChatWallpaper) {
             msgsArea.style.backgroundImage = 'url("' + savedChatWallpaper + '")';
-            msgsArea.style.backgroundPosition = savedChatPos;
+            msgsArea.style.backgroundPosition = `${posCoords.x}% ${posCoords.y}%`;
         }
+
+        // Логика свободного перетаскивания фоновой картинки
+        let isDraggingBg = false;
+        let dragStartX = 0;
+        let dragStartY = 0;
+        let startPosX = posCoords.x;
+        let startPosY = posCoords.y;
+
+        const onDragStart = (clientX, clientY) => {
+            if (!isMoveMode) return;
+            isDraggingBg = true;
+            dragStartX = clientX;
+            dragStartY = clientY;
+            startPosX = posCoords.x;
+            startPosY = posCoords.y;
+        };
+
+        const onDragMove = (clientX, clientY) => {
+            if (!isDraggingBg || !isMoveMode) return;
+            const rect = msgsArea.getBoundingClientRect();
+            const dx = clientX - dragStartX;
+            const dy = clientY - dragStartY;
+
+            // Сдвиг в процентах относительно размеров окна чата
+            const sensitivity = 100;
+            posCoords.x = Math.min(100, Math.max(0, startPosX - (dx / Math.max(1, rect.width)) * sensitivity));
+            posCoords.y = Math.min(100, Math.max(0, startPosY - (dy / Math.max(1, rect.height)) * sensitivity));
+
+            msgsArea.style.backgroundPosition = `${posCoords.x.toFixed(1)}% ${posCoords.y.toFixed(1)}%`;
+        };
+
+        const onDragEnd = () => {
+            if (!isDraggingBg) return;
+            isDraggingBg = false;
+            currentPosStr = `${posCoords.x.toFixed(1)}% ${posCoords.y.toFixed(1)}%`;
+            localStorage.setItem(chatWallpaperPosKey, currentPosStr);
+        };
+
+        msgsArea.addEventListener('mousedown', (e) => {
+            if (!isMoveMode) return;
+            e.preventDefault();
+            onDragStart(e.clientX, e.clientY);
+        });
+        window.addEventListener('mousemove', (e) => onDragMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', onDragEnd);
+
+        msgsArea.addEventListener('touchstart', (e) => {
+            if (!isMoveMode || !e.touches[0]) return;
+            onDragStart(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        msgsArea.addEventListener('touchmove', (e) => {
+            if (!isDraggingBg || !e.touches[0]) return;
+            e.preventDefault();
+            onDragMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+        msgsArea.addEventListener('touchend', onDragEnd);
 
         const msgs = state.messages.filter(m => m.chatId === activeChat.id);
         if (msgs.length === 0) {

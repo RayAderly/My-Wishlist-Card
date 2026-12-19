@@ -1991,3 +1991,26 @@ html.theme-black .chat-item {
     border-color: var(--accent);
     box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.22);
 }
+
+.rename-folder-btn.is-active-tool {
+    background-color: var(--accent) !important;
+    color: #ffffff !important;
+    border-color: var(--accent) !important;
+}
+
+.chat-messages-area.moving-wallpaper {
+    cursor: grab;
+    user-select: none;
+    outline: 2.5px dashed var(--accent);
+    outline-offset: -4px;
+}
+
+.chat-messages-area.moving-wallpaper:active {
+    cursor: grabbing;
+}
+
+.chat-messages-area.moving-wallpaper .msg-bubble-row {
+    pointer-events: none;
+    opacity: 0.45;
+    transition: opacity 0.2s ease;
+}
