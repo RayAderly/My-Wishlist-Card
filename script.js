@@ -2762,7 +2762,7 @@ function openGroupSettingsModal(chat) {
     };
 }
 
-async async async function renderMain() {
+async function renderMain() {
   const main = document.getElementById('mainContent');
   main.innerHTML = '';
 
@@ -3408,7 +3408,7 @@ function openPublicBinderModal(folder, userCards) {
 
 /* 3. Профиль пользователя */
 if (state.currentView === 'profile') {
-  const viewedUser = state.users.find(u => u.id === state.viewedProfileUserId) || state.currentUser;
+  const viewedUser = state.users.find(u => u.id === (state.viewedProfileUserId || state.viewedProfileId)) || state.currentUser;
   if (!viewedUser) {
     switchView('auth');
     return;
