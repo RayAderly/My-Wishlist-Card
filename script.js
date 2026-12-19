@@ -2610,6 +2610,13 @@ function createCardElement(card, { mode = 'binder', binderId = null } = {}) {
             col.appendChild(addBtn);
 
             if (isModeratorOrCreator()) {
+                const editTagsBtn = document.createElement('button');
+                editTagsBtn.type = 'button';
+                editTagsBtn.className = 'card-action-btn';
+                editTagsBtn.textContent = '✏️ Изменить теги';
+                editTagsBtn.onclick = () => openEditGlobalCardTagsModal(card);
+                col.appendChild(editTagsBtn);
+
                 const removeGlobalBtn = document.createElement('button');
                 removeGlobalBtn.type = 'button';
                 removeGlobalBtn.className = 'card-action-btn';
@@ -2658,6 +2665,295 @@ async function addGlobalCardToMyCards(globalCard) {
   syncCurrentUserCollections();
   renderSidebar();
   renderMain();
+}
+
+async function pruneUnusedTaxonomyEntries() {
+    const allCards = [...(state.globalCards || []), ...(state.allUserCards || [])];
+
+    const usedGroups = new Set(allCards.map(c => (c.group || '').trim().toLowerCase()).filter(Boolean));
+    const usedStores = new Set(allCards.filter(c => c.cardType === 'pob').map(c => (c.store || '').trim().toLowerCase()).filter(Boolean));
+    const usedAlbums = new Set(allCards.map(c => `${(c.group || '').trim().toLowerCase()}::${(c.album || '').trim().toLowerCase()}`).filter(k => !k.startsWith('::') && !k.endsWith('::')));
+    const usedVersions = new Set(
+        allCards
+            .filter(c => c.cardType === 'album')
+            .map(c => `${(c.group || '').trim().toLowerCase()}::${(c.album || '').trim().toLowerCase()}::${(c.version || '').trim().toLowerCase()}`)
+            .filter(k => !k.includes('::::') && !k.endsWith('::'))
+    );
+
+    for (const g of [...state.groups]) {
+        if (!usedGroups.has(g.trim().toLowerCase())) {
+            await fetch(`${SUPABASE_URL}/rest/v1/groups?name=eq.${encodeURIComponent(g)}`, { method: 'DELETE', headers: SB_HEADERS }).catch(() => {});
+            await new Promise(res => {
+                const tx = db.transaction('groups', 'readwrite');
+                tx.objectStore('groups').delete(g).onsuccess = () => res();
+            });
+            state.groups = state.groups.filter(item => item !== g);
+        }
+    }
+
+    for (const s of [...state.stores]) {
+        if (!usedStores.has(s.trim().toLowerCase())) {
+            await fetch(`${SUPABASE_URL}/rest/v1/stores?name=eq.${encodeURIComponent(s)}`, { method: 'DELETE', headers: SB_HEADERS }).catch(() => {});
+            await new Promise(res => {
+                const tx = db.transaction('stores', 'readwrite');
+                tx.objectStore('stores').delete(s).onsuccess = () => res();
+            });
+            state.stores = state.stores.filter(item => item !== s);
+        }
+    }
+
+    for (const a of [...state.albums]) {
+        const key = `${a.group.trim().toLowerCase()}::${a.name.trim().toLowerCase()}`;
+        if (!usedAlbums.has(key)) {
+            await sbDeleteById('albums', a.id);
+            await new Promise(res => {
+                const tx = db.transaction('albums', 'readwrite');
+                tx.objectStore('albums').delete(a.id).onsuccess = () => res();
+            });
+            state.albums = state.albums.filter(item => item.id !== a.id);
+        }
+    }
+
+    for (const v of [...state.versions]) {
+        const key = `${v.group.trim().toLowerCase()}::${v.album.trim().toLowerCase()}::${v.name.trim().toLowerCase()}`;
+        if (!usedVersions.has(key)) {
+            await sbDeleteById('versions', v.id);
+            await new Promise(res => {
+                const tx = db.transaction('versions', 'readwrite');
+                tx.objectStore('versions').delete(v.id).onsuccess = () => res();
+            });
+            state.versions = state.versions.filter(item => item.id !== v.id);
+        }
+    }
+}
+
+function openEditGlobalCardTagsModal(card) {
+    if (!isModeratorOrCreator() || !card) return;
+
+    const backdrop = document.getElementById('customModalBackdrop');
+    const modalWindow = backdrop.querySelector('.modal-window');
+    const titleEl = document.getElementById('modalTitle');
+    const msgEl = document.getElementById('modalMessage');
+    const inputEl = document.getElementById('modalInput');
+    const cancelBtn = document.getElementById('modalCancelBtn');
+    const confirmBtn = document.getElementById('modalConfirmBtn');
+
+    modalWindow.classList.add('modal-wide');
+    titleEl.textContent = '🏷 Редактирование тегов карты';
+    msgEl.style.display = 'block';
+    msgEl.textContent = 'Измените значения тегов или нажмите «✕» рядом с тегом, чтобы удалить его.';
+    inputEl.style.display = 'none';
+    confirmBtn.textContent = 'Сохранить теги';
+
+    let currentType = card.cardType === 'pob' ? 'pob' : 'album';
+
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex; flex-direction:column; gap:12px;';
+
+    const createTagRow = (labelText, pickerOrInput, onClear) => {
+        const field = document.createElement('div');
+        field.className = 'form-field';
+
+        const lbl = document.createElement('label');
+        lbl.className = 'form-label';
+        lbl.textContent = labelText;
+
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex; align-items:center; gap:8px;';
+
+        const el = pickerOrInput.element || pickerOrInput;
+        el.style.flex = '1';
+
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'filter-reset-btn';
+        clearBtn.style.cssText = 'width:38px; padding:0; flex-shrink:0; color:#d9534f; border-color:rgba(217,83,79,0.4);';
+        clearBtn.title = 'Удалить этот тег';
+        clearBtn.textContent = '✕';
+        clearBtn.onclick = onClear;
+
+        row.append(el, clearBtn);
+        field.append(lbl, row);
+        return field;
+    };
+
+    let albumPicker;
+    let versionPicker;
+
+    const groupPicker = buildSearchableDropdownField({
+        placeholder: 'Группа (или оставьте пустым для удаления)...',
+        getOptions: () => state.groups,
+        onChangeValue: () => {}
+    });
+    groupPicker.input.value = card.group || '';
+
+    albumPicker = buildSearchableDropdownField({
+        placeholder: 'Альбом (или оставьте пустым для удаления)...',
+        getOptions: () => {
+            const g = groupPicker.input.value.trim().toLowerCase();
+            return state.albums
+                .filter(a => !g || a.group.toLowerCase() === g)
+                .map(a => a.name)
+                .sort((a, b) => a.localeCompare(b));
+        },
+        onChangeValue: () => {}
+    });
+    albumPicker.input.value = card.album || '';
+
+    const typeField = document.createElement('div');
+    typeField.className = 'form-field';
+    typeField.innerHTML = '<label class="form-label">Тип карты</label>';
+
+    const toggleGroup = document.createElement('div');
+    toggleGroup.className = 'type-toggle-group';
+
+    const btnAlbum = document.createElement('button');
+    btnAlbum.type = 'button';
+    btnAlbum.className = 'type-toggle-btn' + (currentType === 'album' ? ' active' : '');
+    btnAlbum.textContent = '💿 Альбомная карта';
+
+    const btnPob = document.createElement('button');
+    btnPob.type = 'button';
+    btnPob.className = 'type-toggle-btn' + (currentType === 'pob' ? ' active' : '');
+    btnPob.textContent = '🎁 POB (Предзаказная)';
+
+    toggleGroup.append(btnAlbum, btnPob);
+    typeField.appendChild(toggleGroup);
+
+    versionPicker = buildSearchableDropdownField({
+        placeholder: 'Версия альбома (или оставьте пустым)...',
+        getOptions: () => {
+            const g = groupPicker.input.value.trim().toLowerCase();
+            const a = albumPicker.input.value.trim().toLowerCase();
+            return state.versions
+                .filter(v => (!g || v.group.toLowerCase() === g) && (!a || v.album.toLowerCase() === a))
+                .map(v => v.name)
+                .sort((a, b) => a.localeCompare(b));
+        },
+        onChangeValue: () => {}
+    });
+    versionPicker.input.value = card.version || '';
+
+    const storePicker = buildSearchableDropdownField({
+        placeholder: 'Магазин POB (или оставьте пустым)...',
+        getOptions: () => state.stores,
+        onChangeValue: () => {}
+    });
+    storePicker.input.value = card.store || '';
+
+    const versionRow = createTagRow('Версия альбома', versionPicker, () => {
+        versionPicker.input.value = '';
+    });
+    const storeRow = createTagRow('Магазин предзаказа (POB)', storePicker, () => {
+        storePicker.input.value = '';
+    });
+
+    const dynamicHolder = document.createElement('div');
+    dynamicHolder.appendChild(currentType === 'pob' ? storeRow : versionRow);
+
+    btnAlbum.onclick = () => {
+        currentType = 'album';
+        btnAlbum.classList.add('active');
+        btnPob.classList.remove('active');
+        dynamicHolder.innerHTML = '';
+        dynamicHolder.appendChild(versionRow);
+    };
+
+    btnPob.onclick = () => {
+        currentType = 'pob';
+        btnPob.classList.add('active');
+        btnAlbum.classList.remove('active');
+        dynamicHolder.innerHTML = '';
+        dynamicHolder.appendChild(storeRow);
+    };
+
+    const captionInput = document.createElement('input');
+    captionInput.type = 'text';
+    captionInput.className = 'create-input';
+    captionInput.placeholder = 'Участник / Описание карты...';
+    captionInput.value = card.caption || '';
+
+    const groupRow = createTagRow('Группа', groupPicker, () => {
+        groupPicker.input.value = '';
+    });
+    const albumRow = createTagRow('Альбом', albumPicker, () => {
+        albumPicker.input.value = '';
+    });
+    const captionRow = createTagRow('Участник / Описание', captionInput, () => {
+        captionInput.value = '';
+    });
+
+    wrap.append(groupRow, albumRow, typeField, dynamicHolder, captionRow);
+    modalWindow.insertBefore(wrap, modalWindow.querySelector('.modal-actions'));
+    backdrop.classList.add('open');
+
+    const cleanup = () => {
+        backdrop.classList.remove('open');
+        modalWindow.classList.remove('modal-wide');
+        wrap.remove();
+        cancelBtn.onclick = null;
+        confirmBtn.onclick = null;
+        backdrop.onclick = null;
+    };
+
+    cancelBtn.onclick = cleanup;
+    backdrop.onclick = (e) => { if (e.target === backdrop) cleanup(); };
+
+    confirmBtn.onclick = async () => {
+        const newGroup = groupPicker.input.value.trim();
+        const newAlbum = albumPicker.input.value.trim();
+        const newVersion = currentType === 'album' ? versionPicker.input.value.trim() : '';
+        const newStore = currentType === 'pob' ? storePicker.input.value.trim() : '';
+        const newCaption = captionInput.value.trim();
+
+        card.group = newGroup;
+        card.album = newAlbum;
+        card.cardType = currentType;
+        card.version = newVersion;
+        card.store = newStore;
+        card.caption = newCaption;
+
+        await dbPutLocal('globalCards', card);
+        await sbUpsert('global_cards', {
+            id: card.id,
+            image: card.image,
+            caption: card.caption,
+            group: card.group,
+            album: card.album,
+            card_type: card.cardType,
+            store: card.store,
+            version: card.version,
+            created_by: card.createdBy
+        });
+
+        // Синхронизируем обновлённые теги во всех копиях этой карты в My cards
+        const linkedCards = state.allUserCards.filter(c => c.globalId === card.id);
+        for (const uc of linkedCards) {
+            uc.group = newGroup;
+            uc.album = newAlbum;
+            uc.cardType = currentType;
+            uc.version = newVersion;
+            uc.store = newStore;
+            if (!uc.caption) uc.caption = newCaption;
+            await dbPut('cards', uc);
+        }
+
+        await ensureTaxonomyEntry({
+            group: newGroup,
+            album: newAlbum,
+            cardType: currentType,
+            store: newStore,
+            version: newVersion
+        });
+
+        await pruneUnusedTaxonomyEntries();
+        syncCurrentUserCollections();
+
+        cleanup();
+        renderSidebar();
+        renderMain();
+        await showSiteAlert('Теги карты обновлены, а устаревшие теги очищены из базы.', 'Готово');
+    };
 }
 
 async function deleteGlobalCard(globalId) {
