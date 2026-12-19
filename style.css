@@ -2168,7 +2168,7 @@ html.theme-black .chat-item {
     border-color: #d9534f;
 }
 
-/* === ИСПРАВЛЕНИЕ КОНТРАСТА ПЛАШЕК И ПРИГЛУШЕНИЕ ЦВЕТОВ БИНДЕРОВ В ТЁМНЫХ ТЕМАХ === */
+/* === ИСПРАВЛЕНИЕ КОНТРАСТА ПЛАШЕК И МЯГКАЯ КОРРЕКЦИЯ ЦВЕТОВ БИНДЕРОВ === */
 
 /* 1. Плашки группы и альбома под картами */
 html.theme-dark .meta-pill:not(.pill-pob):not(.pill-album),
@@ -2193,27 +2193,28 @@ html.theme-black .card-action-btn.added {
     border-color: var(--border-subtle) !important;
 }
 
-/* 3. Приглушение ярких цветов биндеров в тёмной и чёрной темах */
+/* 3. Лёгкое смягчение ярких цветов биндеров в тёмной и чёрной темах */
 html.theme-dark .binder-tile:not(.create-tile),
 html.theme-dark .binder-sheet,
 html.theme-black .binder-tile:not(.create-tile),
 html.theme-black .binder-sheet {
-    filter: saturate(0.68) brightness(0.84);
+    filter: saturate(0.86) brightness(0.95);
     transition: filter 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 html.theme-dark .binder-tile:not(.create-tile):hover,
 html.theme-black .binder-tile:not(.create-tile):hover {
-    filter: saturate(0.8) brightness(0.92);
+    filter: saturate(0.94) brightness(1);
 }
 
-/* Приглушение цветного фона страницы внутри открытого биндера */
+/* Более насыщенный цветной фон страницы внутри открытого биндера */
 html.theme-dark.in-binder,
 html.theme-dark body.in-binder {
-    background-image: linear-gradient(rgba(30, 30, 30, 0.72), rgba(30, 30, 30, 0.72)) !important;
+    background-image: linear-gradient(rgba(30, 30, 30, 0.45), rgba(30, 30, 30, 0.45)) !important;
 }
 
 html.theme-black.in-binder,
 html.theme-black body.in-binder {
-    background-image: linear-gradient(rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.82)) !important;
+    background-image: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)) !important;
 }
+
