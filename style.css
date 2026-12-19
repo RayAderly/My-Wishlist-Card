@@ -2396,3 +2396,8 @@ html.theme-black body.in-binder {
     overflow: visible;
     max-height: none;
 }
+
+/* Сохранение переносов строк и абзацев в сообщениях чата */
+.msg-text {
+    white-space: pre-line;
+}

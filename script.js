@@ -2604,9 +2604,9 @@ async function deleteGlobalCard(globalId) {
     const cardTitle = cardDetails ? `«${cardDetails}»` : 'без названия';
 
     const notificationText =
-      `🗑 Ваша карта ${cardTitle} была удалена из общей базы Cards администрацией сайта.\n` +
-      `• Причина удаления: ${report.reason}\n` +
-      `• Как можно исправить: ${report.howToFix}`;
+      `🗑 Ваша карта ${cardTitle} была удалена из общей базы Cards администрацией сайта.\n\n` +
+      `Причина удаления: ${report.reason}\n\n` +
+      `Как можно исправить: ${report.howToFix}`;
 
     await sendHelperNotificationToUser(cardToDelete.createdBy, notificationText);
   }
