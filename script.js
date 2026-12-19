@@ -637,6 +637,139 @@ function hexToRgbString(hex) {
     return `${r}, ${g}, ${b}`;
 }
 
+function createCustomColorPicker({ value = DEFAULT_ACCENT_HEX, onInput, onChange }) {
+    let currentHex = (value || DEFAULT_ACCENT_HEX).toUpperCase();
+
+    const presetColors = [
+        '#758850', '#8fa368', '#52796f', '#3a7ca5',
+        '#6c8ead', '#7b68ee', '#9b5de5', '#c77dff',
+        '#e07a5f', '#d9534f', '#e5b800', '#f4a261',
+        '#d4a373', '#8d6e63', '#6c757d', '#2c3028'
+    ];
+
+    const wrap = document.createElement('div');
+    wrap.className = 'custom-color-picker-wrap';
+
+    const swatchBtn = document.createElement('button');
+    swatchBtn.type = 'button';
+    swatchBtn.className = 'custom-color-swatch-btn';
+    swatchBtn.style.backgroundColor = currentHex;
+    swatchBtn.title = 'Выбрать цвет';
+
+    const popover = document.createElement('div');
+    popover.className = 'custom-color-popover';
+
+    const popTitle = document.createElement('div');
+    popTitle.className = 'custom-color-popover-title';
+    popTitle.textContent = '🎨 Выбор цвета';
+
+    const presetsGrid = document.createElement('div');
+    presetsGrid.className = 'custom-color-presets';
+
+    const customRow = document.createElement('div');
+    customRow.className = 'custom-color-hex-row';
+
+    const hexInput = document.createElement('input');
+    hexInput.type = 'text';
+    hexInput.className = 'custom-color-hex-input';
+    hexInput.maxLength = 7;
+    hexInput.value = currentHex;
+    hexInput.placeholder = '#758850';
+
+    const hueSlider = document.createElement('input');
+    hueSlider.type = 'range';
+    hueSlider.min = '0';
+    hueSlider.max = '360';
+    hueSlider.value = '80';
+    hueSlider.className = 'custom-color-hue-slider';
+
+    const hslToHex = (h, s, l) => {
+        s /= 100;
+        l /= 100;
+        const a = s * Math.min(l, 1 - l);
+        const f = n => {
+            const k = (n + h / 30) % 12;
+            const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+            return Math.round(255 * color).toString(16).padStart(2, '0');
+        };
+        return `#${f(0)}${f(8)}${f(4)}`.toUpperCase();
+    };
+
+    const applyColor = (newHex, isFinal = false) => {
+        if (!/^#[0-9A-Fa-f]{6}$/.test(newHex)) return;
+        currentHex = newHex.toUpperCase();
+        swatchBtn.style.backgroundColor = currentHex;
+        hexInput.value = currentHex;
+
+        presetsGrid.querySelectorAll('.color-preset-dot').forEach(dot => {
+            dot.classList.toggle('active', dot.dataset.hex === currentHex);
+        });
+
+        if (typeof onInput === 'function') onInput(currentHex);
+        if (isFinal && typeof onChange === 'function') onChange(currentHex);
+    };
+
+    presetColors.forEach(hex => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'color-preset-dot' + (hex.toUpperCase() === currentHex ? ' active' : '');
+        dot.dataset.hex = hex.toUpperCase();
+        dot.style.backgroundColor = hex;
+        dot.onclick = (e) => {
+            e.stopPropagation();
+            applyColor(hex, true);
+        };
+        presetsGrid.appendChild(dot);
+    });
+
+    hueSlider.oninput = (e) => {
+        e.stopPropagation();
+        const hex = hslToHex(Number(e.target.value), 42, 52);
+        applyColor(hex, false);
+    };
+    hueSlider.onchange = () => {
+        if (typeof onChange === 'function') onChange(currentHex);
+    };
+
+    hexInput.oninput = (e) => {
+        let val = e.target.value.trim();
+        if (!val.startsWith('#')) val = '#' + val;
+        if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+            applyColor(val, true);
+        }
+    };
+
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'modal-btn-confirm';
+    doneBtn.style.cssText = 'padding:6px 12px; font-size:12px;';
+    doneBtn.textContent = 'ОК';
+    doneBtn.onclick = (e) => {
+        e.stopPropagation();
+        wrap.classList.remove('open');
+        if (typeof onChange === 'function') onChange(currentHex);
+    };
+
+    customRow.append(hexInput, doneBtn);
+    popover.append(popTitle, presetsGrid, hueSlider, customRow);
+    popover.onclick = (e) => e.stopPropagation();
+
+    swatchBtn.onclick = (e) => {
+        e.stopPropagation();
+        const wasOpen = wrap.classList.contains('open');
+        document.querySelectorAll('.custom-color-picker-wrap.open').forEach(el => el.classList.remove('open'));
+        if (!wasOpen) wrap.classList.add('open');
+    };
+
+    wrap.append(swatchBtn, popover);
+
+    return {
+        element: wrap,
+        setValue: (val) => applyColor(val, false),
+        getValue: () => currentHex
+    };
+}
+
 function getFolderColor(folder) {
     if (!folder) return DEFAULT_ACCENT_HEX;
     return folder.color || localStorage.getItem('binder_color_' + folder.id) || DEFAULT_ACCENT_HEX;
@@ -1021,28 +1154,27 @@ function openSiteSettingsModal() {
     const accentRight = document.createElement('div');
     accentRight.style.cssText = 'display:flex; align-items:center; gap:8px;';
 
-    const accentInput = document.createElement('input');
-    accentInput.type = 'color';
-    accentInput.className = 'color-picker-input';
-    accentInput.value = getUserAccentHex();
-    accentInput.oninput = (e) => {
-        localStorage.setItem('wishlist_user_accent', e.target.value);
+const accentPicker = createCustomColorPicker({
+    value: getUserAccentHex(),
+    onInput: (hex) => {
+        localStorage.setItem('wishlist_user_accent', hex);
         applySiteThemeAndAccent();
-    };
+    }
+});
 
-    const resetAccentBtn = document.createElement('button');
-    resetAccentBtn.type = 'button';
-    resetAccentBtn.className = 'rename-folder-btn';
-    resetAccentBtn.style.height = '28px';
-    resetAccentBtn.textContent = 'Сброс';
-    resetAccentBtn.onclick = (e) => {
-        e.preventDefault();
-        accentInput.value = DEFAULT_ACCENT_HEX;
-        localStorage.setItem('wishlist_user_accent', DEFAULT_ACCENT_HEX);
-        applySiteThemeAndAccent();
-    };
+const resetAccentBtn = document.createElement('button');
+resetAccentBtn.type = 'button';
+resetAccentBtn.className = 'rename-folder-btn';
+resetAccentBtn.style.height = '28px';
+resetAccentBtn.textContent = 'Сброс';
+resetAccentBtn.onclick = (e) => {
+    e.preventDefault();
+    accentPicker.setValue(DEFAULT_ACCENT_HEX);
+    localStorage.setItem('wishlist_user_accent', DEFAULT_ACCENT_HEX);
+    applySiteThemeAndAccent();
+};
 
-    accentRight.append(accentInput, resetAccentBtn);
+accentRight.append(accentPicker.element, resetAccentBtn);
     accentRow.appendChild(accentRight);
 
     wrap.append(themeLabel, themeGrid, accentRow);
@@ -1734,9 +1866,9 @@ function buildFilterBar(cardsSource, filterObj, onUpdate) {
     searchInput.value = filterObj.query;
     searchInput.oninput = (e) => {
         filterObj.query = e.target.value;
-        onUpdate();
+        onUpdate(true);
     };
-
+	
     const uniqueGroups = uniqueCaseInsensitive(cardsSource.map(c => c.group));
     const groupDropdown = createCustomFilterDropdown({
         defaultLabel: 'Все группы',
@@ -4013,14 +4145,13 @@ if (state.currentView === 'create-folder') {
     slotsGrid.appendChild(btn);
   });
 
-  const colorRow = document.createElement('label');
-  colorRow.className = 'create-color-row';
-  colorRow.innerHTML = '<span>Цвет обложки биндера:</span>';
-  const colorInput = document.createElement('input');
-  colorInput.type = 'color';
-  colorInput.className = 'color-picker-input';
-  colorInput.value = DEFAULT_ACCENT_HEX;
-  colorRow.appendChild(colorInput);
+const colorRow = document.createElement('div');
+colorRow.className = 'create-color-row';
+colorRow.innerHTML = '<span>Цвет обложки биндера:</span>';
+const binderColorPicker = createCustomColorPicker({
+  value: DEFAULT_ACCENT_HEX
+});
+colorRow.appendChild(binderColorPicker.element);
 
   const btnRow = document.createElement('div');
   btnRow.className = 'create-actions';
@@ -4050,11 +4181,11 @@ if (state.currentView === 'create-folder') {
       name,
       group: selectedGroup,
       slotsPerPage: selectedSlots,
-      color: colorInput.value,
-      isPinned: false,
-      isHidden: privacyCheck.checked
-    };
-    localStorage.setItem('binder_color_' + newFolder.id, colorInput.value);
+color: binderColorPicker.getValue(),
+isPinned: false,
+isHidden: privacyCheck.checked
+};
+localStorage.setItem('binder_color_' + newFolder.id, binderColorPicker.getValue());
     await dbPut('folders', newFolder);
     state.allFolders.push(newFolder);
     syncCurrentUserCollections();
@@ -4097,20 +4228,40 @@ if (state.currentView === 'cards') {
   titleRow.append(heading, addGlobalBtn);
   main.appendChild(titleRow);
 
-  main.appendChild(buildFilterBar(state.globalCards, state.catalogFilter, () => renderMain()));
+  const resultsContainer = document.createElement('div');
 
-  const filtered = applyCardFilters(state.globalCards, state.catalogFilter);
-  if (filtered.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent = 'В общей базе пока нет подходящих карт.';
-    main.appendChild(empty);
-  } else {
-    const grid = document.createElement('div');
-    grid.className = 'cards-grid catalog-cards-grid';
-    filtered.forEach(card => grid.appendChild(createCardElement(card, { mode: 'catalog' })));
-    main.appendChild(grid);
-  }
+  const renderCatalogGrid = () => {
+    resultsContainer.innerHTML = '';
+    const filtered = applyCardFilters(state.globalCards, state.catalogFilter);
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = 'В общей базе пока нет подходящих карт.';
+      resultsContainer.appendChild(empty);
+    } else {
+      const grid = document.createElement('div');
+      grid.className = 'cards-grid catalog-cards-grid';
+      filtered.forEach(card => grid.appendChild(createCardElement(card, { mode: 'catalog' })));
+      resultsContainer.appendChild(grid);
+    }
+  };
+
+  const renderCatalogFilters = () => {
+    const oldBar = main.querySelector('.filter-panel');
+    const newBar = buildFilterBar(state.globalCards, state.catalogFilter, (isTextSearch) => {
+      if (!isTextSearch) renderCatalogFilters();
+      renderCatalogGrid();
+    });
+    if (oldBar) {
+      oldBar.replaceWith(newBar);
+    } else {
+      main.appendChild(newBar);
+    }
+  };
+
+  renderCatalogFilters();
+  main.appendChild(resultsContainer);
+  renderCatalogGrid();
   return;
 }
 
@@ -4149,46 +4300,43 @@ if (state.currentView === 'my-cards' || state.currentView === 'dream') {
   titleRow.append(heading, btns);
   main.appendChild(titleRow);
 
-  main.appendChild(buildFilterBar(baseList, state.myCardsFilter, () => renderMain()));
+  const resultsContainer = document.createElement('div');
 
-  const filtered = applyCardFilters(baseList, state.myCardsFilter);
-  if (filtered.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent = isDream
-      ? 'Список Dream cards пока пуст. Поставьте статус Wish нужным картам!'
-      : 'В коллекции «My cards» пока нет карт. Добавьте карту или выберите из общей базы «Cards»!';
-    main.appendChild(empty);
-  } else {
-    const grid = document.createElement('div');
-    grid.className = 'cards-grid catalog-cards-grid';
-    filtered.forEach(card => grid.appendChild(createCardElement(card, { mode: 'collection' })));
-    main.appendChild(grid);
-  }
-  return;
-}
+  const renderMyCardsGrid = () => {
+    resultsContainer.innerHTML = '';
+    const filtered = applyCardFilters(baseList, state.myCardsFilter);
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = isDream
+        ? 'Список Dream cards пока пуст. Поставьте статус Wish нужным картам!'
+        : 'В коллекции «My cards» пока нет карт. Добавьте карту или выберите из общей базы «Cards»!';
+      resultsContainer.appendChild(empty);
+    } else {
+      const grid = document.createElement('div');
+      grid.className = 'cards-grid catalog-cards-grid';
+      filtered.forEach(card => grid.appendChild(createCardElement(card, { mode: 'collection' })));
+      resultsContainer.appendChild(grid);
+    }
+  };
 
-async function deleteChatMessageForAll(messageId) {
-    const confirmed = await openCustomModal({
-        title: 'Удалить сообщение для всех?',
-        message: 'Сообщение будет безвозвратно удалено из базы для всех участников чата без пометки об удалении.',
-        showInput: false,
-        confirmText: 'Удалить'
+  const renderMyCardsFilters = () => {
+    const oldBar = main.querySelector('.filter-panel');
+    const newBar = buildFilterBar(baseList, state.myCardsFilter, (isTextSearch) => {
+      if (!isTextSearch) renderMyCardsFilters();
+      renderMyCardsGrid();
     });
-    if (!confirmed) return;
+    if (oldBar) {
+      oldBar.replaceWith(newBar);
+    } else {
+      main.appendChild(newBar);
+    }
+  };
 
-    await dbDelete('messages', messageId);
-    state.messages = state.messages.filter(m => m.id !== messageId);
-    renderMain();
-}
-
-function formatMessageTime(timestamp) {
-    if (!timestamp) return '';
-    const d = new Date(Number(timestamp));
-    if (Number.isNaN(d.getTime())) return '';
-    const hours = String(d.getHours()).padStart(2, '0');
-    const minutes = String(d.getMinutes()).padStart(2, '0');
-    return `${hours}:${minutes}`;
+  renderMyCardsFilters();
+  main.appendChild(resultsContainer);
+  renderMyCardsGrid();
+  return;
 }
 
 /* 10. Вкладка «Сообщения» */
@@ -4461,20 +4609,18 @@ if (state.currentView === 'messages') {
         };
 
         // 1. Цвет сообщений
-        const chatColorLabel = document.createElement('label');
-        chatColorLabel.className = 'chat-dropdown-row';
-        chatColorLabel.innerHTML = '<span>🎨 Цвет ваших сообщений</span>';
-        const chatColorPicker = document.createElement('input');
-        chatColorPicker.type = 'color';
-        chatColorPicker.className = 'color-picker-input';
-        chatColorPicker.value = savedChatColor;
-        chatColorPicker.oninput = (e) => {
-            const hex = e.target.value;
-            localStorage.setItem(chatColorKey, hex);
-            msgsArea.style.setProperty('--chat-accent', hex);
-        };
-        chatColorLabel.appendChild(chatColorPicker);
-        settingsDropdown.appendChild(chatColorLabel);
+        const chatColorLabel = document.createElement('div');
+chatColorLabel.className = 'chat-dropdown-row';
+chatColorLabel.innerHTML = '<span>🎨 Цвет ваших сообщений</span>';
+const chatColorPicker = createCustomColorPicker({
+    value: savedChatColor,
+    onInput: (hex) => {
+        localStorage.setItem(chatColorKey, hex);
+        msgsArea.style.setProperty('--chat-accent', hex);
+    }
+});
+chatColorLabel.appendChild(chatColorPicker.element);
+settingsDropdown.appendChild(chatColorLabel);
 
         // 2. Размер сообщений + выпадающий ползунок
         const sizeToggleBtn = document.createElement('button');
@@ -5094,25 +5240,23 @@ pickCardBtn.style.flex = 'none';
 pickCardBtn.textContent = '+ Вложить карту';
 pickCardBtn.onclick = () => openCardPickerForBinder(folder.id);
 
-const colorLabel = document.createElement('label');
+const colorLabel = document.createElement('div');
 colorLabel.className = 'color-picker-label';
 colorLabel.title = 'Изменить цвет биндера';
 colorLabel.innerHTML = '<span>🎨 Цвет</span>';
-const colorPicker = document.createElement('input');
-colorPicker.type = 'color';
-colorPicker.className = 'color-picker-input';
-colorPicker.value = getFolderColor(folder);
-colorPicker.oninput = (e) => {
-  const hex = e.target.value;
-  folder.color = hex;
-  localStorage.setItem('binder_color_' + folder.id, hex);
-  setPageAppearance(true, hex);
-  renderSidebar();
-};
-colorPicker.onchange = async () => {
-  await dbPut('folders', folder);
-};
-colorLabel.appendChild(colorPicker);
+const folderColorPicker = createCustomColorPicker({
+  value: getFolderColor(folder),
+  onInput: (hex) => {
+    folder.color = hex;
+    localStorage.setItem('binder_color_' + folder.id, hex);
+    setPageAppearance(true, hex);
+    renderSidebar();
+  },
+  onChange: async () => {
+    await dbPut('folders', folder);
+  }
+});
+colorLabel.appendChild(folderColorPicker.element);
 
 const renameBtn = document.createElement('button');
 renameBtn.className = 'rename-folder-btn';
