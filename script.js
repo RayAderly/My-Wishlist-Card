@@ -2559,10 +2559,11 @@ submitBtn.onclick = async () => {
   }
 
   /* Регистрация нового аккаунта */
-	if (emailAccounts.length >= MAX_ACCOUNTS_PER_EMAIL) {
-	  alert('На эту почту уже зарегистрирован аккаунт.');
-	  return;
-	}
+  if (authMode === 'register') {
+    if (emailAccounts.length >= MAX_ACCOUNTS_PER_EMAIL) {
+      alert('На эту почту уже зарегистрирован аккаунт.');
+      return;
+    }
     const nick = nickInput.value.trim();
     if (!nick) {
       alert('Введите никнейм.');
