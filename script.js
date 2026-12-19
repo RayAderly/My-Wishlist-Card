@@ -51,12 +51,12 @@ async function sendOtpToEmail(email) {
         });
         const data = await res.json();
         if (!res.ok) {
-            alert('Ошибка отправки кода: ' + (data.msg || data.error_description || data.message || res.status));
+            await showSiteAlert(data.msg || data.error_description || data.message || String(res.status), 'Ошибка отправки кода');
             return false;
         }
         return true;
     } catch (e) {
-        alert('Ошибка сети при отправке кода: ' + e.message);
+        await showSiteAlert(e.message, 'Ошибка сети');
         return false;
     }
 }
@@ -76,12 +76,12 @@ async function verifyOtpFromEmail(email, token) {
             })
         });
         if (!res.ok) {
-            alert('Неверный или просроченный код из письма!');
+            await showSiteAlert('Неверный или просроченный код из письма!', 'Ошибка подтверждения');
             return false;
         }
         return true;
     } catch (e) {
-        alert('Ошибка проверки кода: ' + e.message);
+        await showSiteAlert(e.message, 'Ошибка проверки кода');
         return false;
     }
 }
@@ -1066,6 +1066,20 @@ function openCustomModal({ title, message = '', showInput = false, defaultValue 
             if (e.key === 'Enter') confirmBtn.click();
             if (e.key === 'Escape') close(null);
         };
+    });
+}
+
+function showSiteAlert(message, title = 'Уведомление') {
+    const cancelBtn = document.getElementById('modalCancelBtn');
+    const prevDisplay = cancelBtn.style.display;
+    cancelBtn.style.display = 'none';
+    return openCustomModal({
+        title,
+        message,
+        showInput: false,
+        confirmText: 'ОК'
+    }).finally(() => {
+        cancelBtn.style.display = prevDisplay;
     });
 }
 
@@ -2481,7 +2495,7 @@ submitBtn.onclick = async () => {
   const password = passInput.value;
 
   if (!email || !email.includes('@')) {
-    alert('Введите корректный адрес электронной почты.');
+    await showSiteAlert('Введите корректный адрес электронной почты.', 'Проверьте данные');
     return;
   }
 
@@ -2491,17 +2505,17 @@ submitBtn.onclick = async () => {
   /* Вход по паролю */
   if (authMode === 'login') {
     if (!password) {
-      alert('Введите пароль.');
+      await showSiteAlert('Введите пароль.', 'Проверьте данные');
       return;
     }
     if (emailAccounts.length === 0) {
-      alert('На эту почту ещё не зарегистрирован ни один аккаунт.');
+      await showSiteAlert('На эту почту ещё не зарегистрирован ни один аккаунт.', 'Аккаунт не найден');
       return;
     }
     const passHash = await hashPassword(password);
     const matched = emailAccounts.filter(u => !u.passwordHash || u.passwordHash === passHash);
     if (matched.length === 0) {
-      alert('Пароль не подходит. Нажмите «Забыли пароль?» или войдите по коду из письма.');
+      await showSiteAlert('Пароль не подходит. Нажмите «Забыли пароль?» или войдите по коду из письма.', 'Неверный пароль');
       return;
     }
     await finishLoginWithAccounts(matched);
@@ -2511,7 +2525,7 @@ submitBtn.onclick = async () => {
   /* Вход по одноразовому коду */
   if (authMode === 'login-code') {
     if (emailAccounts.length === 0) {
-      alert('На эту почту не зарегистрировано ни одного аккаунта.');
+      await showSiteAlert('На эту почту не зарегистрировано ни одного аккаунта.', 'Аккаунт не найден');
       return;
     }
     if (!isCodeSent) {
@@ -2531,11 +2545,11 @@ submitBtn.onclick = async () => {
   /* Сброс пароля */
   if (authMode === 'reset') {
     if (emailAccounts.length === 0) {
-      alert('На эту почту не зарегистрировано ни одного аккаунта.');
+      await showSiteAlert('На эту почту не зарегистрировано ни одного аккаунта.', 'Аккаунт не найден');
       return;
     }
     if (password.length < 4) {
-      alert('Новый пароль должен содержать минимум 4 символа.');
+      await showSiteAlert('Новый пароль должен содержать минимум 4 символа.', 'Слишком короткий пароль');
       return;
     }
     if (!isCodeSent) {
@@ -2553,7 +2567,7 @@ submitBtn.onclick = async () => {
       acc.passwordHash = newHash;
       await dbPut('users', acc);
     }
-    alert('Новый пароль сохранён в облаке для всех аккаунтов на этой почте.');
+    await showSiteAlert('Новый пароль сохранён в облаке для вашего аккаунта.', 'Пароль обновлён');
     await finishLoginWithAccounts(emailAccounts);
     return;
   }
@@ -2561,16 +2575,16 @@ submitBtn.onclick = async () => {
   /* Регистрация нового аккаунта */
   if (authMode === 'register') {
     if (emailAccounts.length >= MAX_ACCOUNTS_PER_EMAIL) {
-      alert('На эту почту уже зарегистрирован аккаунт.');
+      await showSiteAlert('На эту почту уже зарегистрирован аккаунт.', 'Регистрация невозможна');
       return;
     }
     const nick = nickInput.value.trim();
     if (!nick) {
-      alert('Введите никнейм.');
+      await showSiteAlert('Введите никнейм.', 'Проверьте данные');
       return;
     }
     if (password.length < 4) {
-      alert('Пароль должен содержать минимум 4 символа.');
+      await showSiteAlert('Пароль должен содержать минимум 4 символа.', 'Слишком короткий пароль');
       return;
     }
 
