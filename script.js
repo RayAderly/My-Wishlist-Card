@@ -4302,6 +4302,7 @@ if (state.currentView === 'messages') {
         const chatColorKey = 'chat_color_' + uid + '_' + activeChat.id;
         const chatWallpaperKey = 'chat_bg_' + uid + '_' + activeChat.id;
         const chatWallpaperPosKey = 'chat_bg_pos_' + uid + '_' + activeChat.id;
+        const chatWallpaperBlurKey = 'chat_bg_blur_' + uid + '_' + activeChat.id;
 
         const savedChatColor = localStorage.getItem(chatColorKey)
             || localStorage.getItem('chat_global_color_' + uid)
@@ -4312,8 +4313,13 @@ if (state.currentView === 'messages') {
         let currentPosStr = localStorage.getItem(chatWallpaperPosKey)
             || localStorage.getItem('chat_global_bg_pos_' + uid)
             || '50% 50%';
+        let savedBlurPercent = Number(
+            localStorage.getItem(chatWallpaperBlurKey)
+            ?? localStorage.getItem('chat_global_bg_blur_' + uid)
+            ?? 0
+        );
+        if (Number.isNaN(savedBlurPercent)) savedBlurPercent = 0;
 
-        // Переводим старые текстовые значения в проценты, если они были сохранены ранее
         const legacyPosMap = {
             center: '50% 50%',
             top: '50% 0%',
@@ -4364,11 +4370,43 @@ if (state.currentView === 'messages') {
         const headerTools = document.createElement('div');
         headerTools.className = 'chat-header-tools';
 
-        // 1. Выбор цвета сообщений
+        const settingsMenuWrap = document.createElement('div');
+        settingsMenuWrap.className = 'chat-settings-dropdown-wrap';
+
+        const toggleSettingsBtn = document.createElement('button');
+        toggleSettingsBtn.type = 'button';
+        toggleSettingsBtn.className = 'rename-folder-btn';
+        toggleSettingsBtn.textContent = '⚙️ Настройки чата ▾';
+
+        const settingsDropdown = document.createElement('div');
+        settingsDropdown.className = 'chat-settings-dropdown';
+
+        toggleSettingsBtn.onclick = (e) => {
+            e.stopPropagation();
+            const isOpen = settingsMenuWrap.classList.contains('open');
+            document.querySelectorAll('.chat-settings-dropdown-wrap.open, .custom-filter-select.open, .custom-select.open, .group-selector.open')
+                .forEach(el => el.classList.remove('open'));
+            if (!isOpen) settingsMenuWrap.classList.add('open');
+        };
+        settingsDropdown.onclick = (e) => e.stopPropagation();
+
+        const updateWallpaperLayer = (imgUrl, posStr, blurPct) => {
+            if (!imgUrl) {
+                wpLayer.style.display = 'none';
+                wpLayer.style.backgroundImage = '';
+                return;
+            }
+            wpLayer.style.display = 'block';
+            wpLayer.style.backgroundImage = 'url("' + imgUrl + '")';
+            wpLayer.style.backgroundPosition = posStr;
+            const px = (blurPct / 100) * 20;
+            wpLayer.style.filter = px > 0 ? `blur(${px.toFixed(1)}px)` : 'none';
+            wpLayer.style.transform = px > 0 ? 'scale(1.06)' : 'scale(1)';
+        };
+
         const chatColorLabel = document.createElement('label');
-        chatColorLabel.className = 'color-picker-label';
-        chatColorLabel.title = 'Цвет ваших сообщений в этом чате';
-        chatColorLabel.innerHTML = '<span>🎨 Цвет</span>';
+        chatColorLabel.className = 'chat-dropdown-row';
+        chatColorLabel.innerHTML = '<span>🎨 Цвет ваших сообщений</span>';
         const chatColorPicker = document.createElement('input');
         chatColorPicker.type = 'color';
         chatColorPicker.className = 'color-picker-input';
@@ -4379,13 +4417,116 @@ if (state.currentView === 'messages') {
             msgsArea.style.setProperty('--chat-accent', hex);
         };
         chatColorLabel.appendChild(chatColorPicker);
-        headerTools.appendChild(chatColorLabel);
+        settingsDropdown.appendChild(chatColorLabel);
 
-        // 2. Выбор обоев из галереи
         const wpInput = document.createElement('input');
         wpInput.type = 'file';
         wpInput.accept = 'image/*';
         wpInput.style.display = 'none';
+
+        const wpBtn = document.createElement('button');
+        wpBtn.type = 'button';
+        wpBtn.className = 'chat-dropdown-btn';
+        wpBtn.textContent = '🖼 Выбрать обои из галереи';
+        wpBtn.onclick = () => wpInput.click();
+
+        let isMoveMode = false;
+        const moveWpBtn = document.createElement('button');
+        moveWpBtn.type = 'button';
+        moveWpBtn.className = 'chat-dropdown-btn';
+        moveWpBtn.textContent = '✋ Двигать обои';
+        moveWpBtn.style.display = savedChatWallpaper ? 'flex' : 'none';
+
+        const toggleMoveMode = (forceState) => {
+            isMoveMode = typeof forceState === 'boolean' ? forceState : !isMoveMode;
+            msgsArea.classList.toggle('moving-wallpaper', isMoveMode);
+            moveWpBtn.classList.toggle('is-active-tool', isMoveMode);
+            moveWpBtn.textContent = isMoveMode ? '✓ Завершить перемещение' : '✋ Двигать обои';
+            if (isMoveMode) {
+                settingsMenuWrap.classList.remove('open');
+                floatingDoneBtn.style.display = 'inline-flex';
+            } else {
+                floatingDoneBtn.style.display = 'none';
+            }
+        };
+        moveWpBtn.onclick = () => toggleMoveMode();
+
+        const blurToggleBtn = document.createElement('button');
+        blurToggleBtn.type = 'button';
+        blurToggleBtn.className = 'chat-dropdown-btn';
+        blurToggleBtn.style.display = savedChatWallpaper ? 'flex' : 'none';
+
+        const updateBlurBtnText = () => {
+            blurToggleBtn.innerHTML = `<span>💧 Размытие обоев: <b>${savedBlurPercent}%</b></span><span>▾</span>`;
+        };
+        updateBlurBtnText();
+
+        const blurSubMenu = document.createElement('div');
+        blurSubMenu.className = 'chat-blur-submenu';
+        blurSubMenu.style.display = 'none';
+
+        const blurHeaderRow = document.createElement('div');
+        blurHeaderRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700;';
+        const blurValLabel = document.createElement('span');
+        blurValLabel.textContent = `Степень размытия: ${savedBlurPercent}%`;
+
+        const blurResetSmall = document.createElement('button');
+        blurResetSmall.type = 'button';
+        blurResetSmall.className = 'filter-reset-btn';
+        blurResetSmall.style.cssText = 'height:24px; padding:0 8px; font-size:11px;';
+        blurResetSmall.textContent = '0%';
+
+        blurHeaderRow.append(blurValLabel, blurResetSmall);
+
+        const blurRange = document.createElement('input');
+        blurRange.type = 'range';
+        blurRange.min = '0';
+        blurRange.max = '100';
+        blurRange.step = '1';
+        blurRange.value = String(savedBlurPercent);
+        blurRange.className = 'chat-blur-slider';
+
+        blurRange.oninput = (e) => {
+            savedBlurPercent = Number(e.target.value);
+            localStorage.setItem(chatWallpaperBlurKey, String(savedBlurPercent));
+            blurValLabel.textContent = `Степень размытия: ${savedBlurPercent}%`;
+            updateBlurBtnText();
+            const currentWp = localStorage.getItem(chatWallpaperKey) || savedChatWallpaper;
+            updateWallpaperLayer(currentWp, `${posCoords.x}% ${posCoords.y}%`, savedBlurPercent);
+        };
+
+        blurResetSmall.onclick = () => {
+            blurRange.value = '0';
+            blurRange.oninput({ target: blurRange });
+        };
+
+        blurSubMenu.append(blurHeaderRow, blurRange);
+
+        blurToggleBtn.onclick = () => {
+            const isSubOpen = blurSubMenu.style.display === 'flex';
+            blurSubMenu.style.display = isSubOpen ? 'none' : 'flex';
+        };
+
+        const clearWpBtn = document.createElement('button');
+        clearWpBtn.type = 'button';
+        clearWpBtn.className = 'chat-dropdown-btn danger';
+        clearWpBtn.textContent = '🗑 Сбросить обои';
+        clearWpBtn.style.display = savedChatWallpaper ? 'flex' : 'none';
+        clearWpBtn.onclick = () => {
+            if (isMoveMode) toggleMoveMode(false);
+            savedBlurPercent = 0;
+            blurRange.value = '0';
+            updateBlurBtnText();
+            blurSubMenu.style.display = 'none';
+            localStorage.removeItem(chatWallpaperKey);
+            localStorage.removeItem(chatWallpaperPosKey);
+            localStorage.removeItem(chatWallpaperBlurKey);
+            updateWallpaperLayer('', '50% 50%', 0);
+            clearWpBtn.style.display = 'none';
+            moveWpBtn.style.display = 'none';
+            blurToggleBtn.style.display = 'none';
+        };
+
         wpInput.onchange = async (e) => {
             const file = e.target.files[0];
             if (!file) return;
@@ -4395,70 +4536,35 @@ if (state.currentView === 'messages') {
                 currentPosStr = '50% 50%';
                 localStorage.setItem(chatWallpaperKey, imgData);
                 localStorage.setItem(chatWallpaperPosKey, currentPosStr);
-                msgsArea.style.backgroundImage = 'url("' + imgData + '")';
-                msgsArea.style.backgroundPosition = currentPosStr;
-                clearWpBtn.style.display = 'inline-flex';
-                moveWpBtn.style.display = 'inline-flex';
+                updateWallpaperLayer(imgData, currentPosStr, savedBlurPercent);
+                clearWpBtn.style.display = 'flex';
+                moveWpBtn.style.display = 'flex';
+                blurToggleBtn.style.display = 'flex';
             } catch {
                 await showSiteAlert('Фото слишком большое для сохранения в памяти браузера.', 'Ошибка размера');
             }
         };
 
-        const wpBtn = document.createElement('button');
-        wpBtn.type = 'button';
-        wpBtn.className = 'rename-folder-btn';
-        wpBtn.textContent = '🖼 Обои';
-        wpBtn.onclick = () => wpInput.click();
-
-        // 3. Кнопка свободного перетаскивания обоев мышью/пальцем
-        let isMoveMode = false;
-        const moveWpBtn = document.createElement('button');
-        moveWpBtn.type = 'button';
-        moveWpBtn.className = 'rename-folder-btn';
-        moveWpBtn.textContent = '✋ Двигать обои';
-        moveWpBtn.style.display = savedChatWallpaper ? 'inline-flex' : 'none';
-
-        const toggleMoveMode = (forceState) => {
-            isMoveMode = typeof forceState === 'boolean' ? forceState : !isMoveMode;
-            msgsArea.classList.toggle('moving-wallpaper', isMoveMode);
-            moveWpBtn.classList.toggle('is-active-tool', isMoveMode);
-            moveWpBtn.textContent = isMoveMode ? '✓ Готово' : '✋ Двигать обои';
-        };
-        moveWpBtn.onclick = () => toggleMoveMode();
-
-        // 4. Кнопка «Сбросить обои»
-        const clearWpBtn = document.createElement('button');
-        clearWpBtn.type = 'button';
-        clearWpBtn.className = 'rename-folder-btn';
-        clearWpBtn.textContent = 'Сбросить обои';
-        clearWpBtn.style.display = savedChatWallpaper ? 'inline-flex' : 'none';
-        clearWpBtn.onclick = () => {
-            if (isMoveMode) toggleMoveMode(false);
-            localStorage.removeItem(chatWallpaperKey);
-            localStorage.removeItem(chatWallpaperPosKey);
-            msgsArea.style.backgroundImage = '';
-            clearWpBtn.style.display = 'none';
-            moveWpBtn.style.display = 'none';
-        };
-
-        // 5. Кнопка «Применить тему для всех чатов»
         const applyAllChatsBtn = document.createElement('button');
         applyAllChatsBtn.type = 'button';
-        applyAllChatsBtn.className = 'rename-folder-btn';
-        applyAllChatsBtn.textContent = 'Применить тему для всех чатов';
+        applyAllChatsBtn.className = 'chat-dropdown-btn';
+        applyAllChatsBtn.textContent = '✨ Применить тему для всех чатов';
         applyAllChatsBtn.onclick = async () => {
             if (isMoveMode) toggleMoveMode(false);
+            settingsMenuWrap.classList.remove('open');
             const currentColor = localStorage.getItem(chatColorKey) || savedChatColor;
-            const currentWp = localStorage.getItem(chatWallpaperKey) || '';
+            const currentWp = localStorage.getItem(chatWallpaperKey) || savedChatWallpaper || '';
             const currentPos = `${posCoords.x.toFixed(1)}% ${posCoords.y.toFixed(1)}%`;
 
             localStorage.setItem('chat_global_color_' + uid, currentColor);
             if (currentWp) {
                 localStorage.setItem('chat_global_bg_' + uid, currentWp);
                 localStorage.setItem('chat_global_bg_pos_' + uid, currentPos);
+                localStorage.setItem('chat_global_bg_blur_' + uid, String(savedBlurPercent));
             } else {
                 localStorage.removeItem('chat_global_bg_' + uid);
                 localStorage.removeItem('chat_global_bg_pos_' + uid);
+                localStorage.removeItem('chat_global_bg_blur_' + uid);
             }
 
             myChats.forEach(c => {
@@ -4466,16 +4572,28 @@ if (state.currentView === 'messages') {
                 if (currentWp) {
                     localStorage.setItem('chat_bg_' + uid + '_' + c.id, currentWp);
                     localStorage.setItem('chat_bg_pos_' + uid + '_' + c.id, currentPos);
+                    localStorage.setItem('chat_bg_blur_' + uid + '_' + c.id, String(savedBlurPercent));
                 } else {
                     localStorage.removeItem('chat_bg_' + uid + '_' + c.id);
                     localStorage.removeItem('chat_bg_pos_' + uid + '_' + c.id);
+                    localStorage.removeItem('chat_bg_blur_' + uid + '_' + c.id);
                 }
             });
 
-            await showSiteAlert('Цвет сообщений, обои и их положение применены ко всем вашим чатам!', 'Тема чата применена');
+            await showSiteAlert('Цвет сообщений, обои, размытие и положение применены ко всем вашим чатам!', 'Тема чата применена');
         };
 
-        headerTools.append(wpBtn, moveWpBtn, clearWpBtn, applyAllChatsBtn, wpInput);
+        settingsDropdown.append(wpBtn, moveWpBtn, blurToggleBtn, blurSubMenu, clearWpBtn, applyAllChatsBtn, wpInput);
+        settingsMenuWrap.append(toggleSettingsBtn, settingsDropdown);
+
+        const floatingDoneBtn = document.createElement('button');
+        floatingDoneBtn.type = 'button';
+        floatingDoneBtn.className = 'rename-folder-btn is-active-tool';
+        floatingDoneBtn.textContent = '✓ Готово';
+        floatingDoneBtn.style.display = 'none';
+        floatingDoneBtn.onclick = () => toggleMoveMode(false);
+
+        headerTools.append(floatingDoneBtn, settingsMenuWrap);
 
         if (activeChat.type === 'group') {
             const settingsBtn = document.createElement('button');
@@ -4493,12 +4611,15 @@ if (state.currentView === 'messages') {
         const msgsArea = document.createElement('div');
         msgsArea.className = 'chat-messages-area';
         msgsArea.style.setProperty('--chat-accent', savedChatColor);
+
+        const wpLayer = document.createElement('div');
+        wpLayer.className = 'chat-wallpaper-layer';
+        msgsArea.appendChild(wpLayer);
+
         if (savedChatWallpaper) {
-            msgsArea.style.backgroundImage = 'url("' + savedChatWallpaper + '")';
-            msgsArea.style.backgroundPosition = `${posCoords.x}% ${posCoords.y}%`;
+            updateWallpaperLayer(savedChatWallpaper, `${posCoords.x}% ${posCoords.y}%`, savedBlurPercent);
         }
 
-        // Логика свободного перетаскивания фоновой картинки
         let isDraggingBg = false;
         let dragStartX = 0;
         let dragStartY = 0;
@@ -4520,12 +4641,11 @@ if (state.currentView === 'messages') {
             const dx = clientX - dragStartX;
             const dy = clientY - dragStartY;
 
-            // Сдвиг в процентах относительно размеров окна чата
             const sensitivity = 100;
             posCoords.x = Math.min(100, Math.max(0, startPosX - (dx / Math.max(1, rect.width)) * sensitivity));
             posCoords.y = Math.min(100, Math.max(0, startPosY - (dy / Math.max(1, rect.height)) * sensitivity));
 
-            msgsArea.style.backgroundPosition = `${posCoords.x.toFixed(1)}% ${posCoords.y.toFixed(1)}%`;
+            wpLayer.style.backgroundPosition = `${posCoords.x.toFixed(1)}% ${posCoords.y.toFixed(1)}%`;
         };
 
         const onDragEnd = () => {
@@ -4953,7 +5073,7 @@ main.appendChild(pagination);
 }
 
 document.addEventListener('click', () => {
-  document.querySelectorAll('.custom-filter-select.open, .custom-select.open, .group-selector.open').forEach(el => {
+  document.querySelectorAll('.chat-settings-dropdown-wrap.open, .custom-filter-select.open, .custom-select.open, .group-selector.open').forEach(el => {
     el.classList.remove('open');
   });
 });
