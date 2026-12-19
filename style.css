@@ -2401,3 +2401,46 @@ html.theme-black body.in-binder {
 .msg-text {
     white-space: pre-line;
 }
+
+/* === ИСПРАВЛЕНИЕ ВЫПАДАЮЩИХ СПИСКОВ В ТЁМНОЙ И ЧЁРНОЙ ТЕМАХ === */
+html.theme-dark .searchable-dropdown,
+html.theme-dark .group-dropdown,
+html.theme-dark .custom-filter-menu,
+html.theme-dark .select-options,
+html.theme-black .searchable-dropdown,
+html.theme-black .group-dropdown,
+html.theme-black .custom-filter-menu,
+html.theme-black .select-options {
+    background-color: var(--surface-card) !important;
+    color: var(--text-dark) !important;
+    border-color: var(--accent) !important;
+}
+
+html.theme-dark .group-option-item,
+html.theme-dark .custom-filter-option,
+html.theme-black .group-option-item,
+html.theme-black .custom-filter-option {
+    color: var(--text-dark) !important;
+}
+
+html.theme-dark .group-option-item:hover,
+html.theme-dark .custom-filter-option:hover,
+html.theme-black .group-option-item:hover,
+html.theme-black .custom-filter-option:hover {
+    background-color: var(--accent-light) !important;
+    color: var(--text-dark) !important;
+}
+
+html.theme-dark .group-option-item.selected,
+html.theme-dark .custom-filter-option.selected,
+html.theme-black .group-option-item.selected,
+html.theme-black .custom-filter-option.selected {
+    background-color: var(--accent) !important;
+    color: #ffffff !important;
+}
+
+html.theme-dark .group-search-input,
+html.theme-black .group-search-input {
+    background-color: var(--surface-soft) !important;
+    color: var(--text-dark) !important;
+}

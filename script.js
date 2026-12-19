@@ -2022,7 +2022,7 @@ function buildFilterBar(cardsSource, filterObj, onUpdate) {
     return bar;
 }
 
-function buildSearchableDropdownField({ placeholder, getOptions, onChangeValue, disabled = false }) {
+function buildSearchableDropdownField({ placeholder, getOptions, onChangeValue, duplicateLabel = 'Такое значение', disabled = false }) {
     const wrap = document.createElement('div');
     wrap.className = 'searchable-box';
 
@@ -2034,6 +2034,12 @@ function buildSearchableDropdownField({ placeholder, getOptions, onChangeValue, 
 
     const dropdown = document.createElement('div');
     dropdown.className = 'searchable-dropdown';
+
+    const findCaseInsensitiveMatch = (val) => {
+        const clean = (val || '').trim().toLowerCase();
+        if (!clean) return null;
+        return getOptions().find(opt => opt.trim().toLowerCase() === clean) || null;
+    };
 
     const renderList = () => {
         dropdown.innerHTML = '';
@@ -2055,8 +2061,8 @@ function buildSearchableDropdownField({ placeholder, getOptions, onChangeValue, 
             dropdown.appendChild(item);
         });
 
-        const exact = options.some(opt => opt.toLowerCase() === lowerQ);
-        if (q && !exact) {
+        const exactMatch = findCaseInsensitiveMatch(q);
+        if (q && !exactMatch) {
             const addItem = document.createElement('div');
             addItem.className = 'group-option-add';
             addItem.textContent = `+ Добавить «${q}»`;
@@ -2101,6 +2107,7 @@ function buildSearchableDropdownField({ placeholder, getOptions, onChangeValue, 
     return {
         element: wrap,
         input,
+        findCaseInsensitiveMatch,
         setDisabled: (val) => {
             input.disabled = val;
             if (val) {
@@ -2110,6 +2117,7 @@ function buildSearchableDropdownField({ placeholder, getOptions, onChangeValue, 
         }
     };
 }
+
 function renderAddCardForm(container, onSaved) {
     if (!state.currentUser) {
         switchView('auth');
@@ -2308,6 +2316,7 @@ detailHolder.appendChild(storePicker.element);
         selectedAlbum = albumPicker.input.value.trim();
         selectedVersion = versionPicker.input.value.trim();
         selectedStore = storePicker.input.value.trim();
+        const cleanCaption = captionInput.value.trim();
 
         if (!imageBase64) {
             await showSiteAlert('Пожалуйста, загрузите фото карты.', 'Проверьте данные');
@@ -2324,6 +2333,70 @@ detailHolder.appendChild(storePicker.element);
         if (cardType === 'album' && !selectedVersion) {
             await showSiteAlert('Укажите версию альбома.', 'Проверьте данные');
             return;
+        }
+
+        // Проверка: если название введено капсом/строчными, но в базе уже есть такое же (с другим регистром)
+        const existingGroup = state.groups.find(g => g.trim().toLowerCase() === selectedGroup.toLowerCase());
+        if (existingGroup && existingGroup !== selectedGroup) {
+            await showSiteAlert(
+                `Группа «${existingGroup}» уже есть в базе данных. Пожалуйста, выберите её из предложенного списка вместо создания дубликата «${selectedGroup}».`,
+                '⚠️ Такая группа уже существует'
+            );
+            return;
+        }
+
+        const existingAlbum = state.albums.find(
+            a => a.group.trim().toLowerCase() === selectedGroup.toLowerCase() &&
+                 a.name.trim().toLowerCase() === selectedAlbum.toLowerCase()
+        );
+        if (existingAlbum && existingAlbum.name !== selectedAlbum) {
+            await showSiteAlert(
+                `Альбом «${existingAlbum.name}» для группы «${existingGroup || selectedGroup}» уже есть в базе данных. Выберите его из предложенного списка.`,
+                '⚠️ Такой альбом уже существует'
+            );
+            return;
+        }
+
+        if (cardType === 'album') {
+            const existingVersion = state.versions.find(
+                v => v.group.trim().toLowerCase() === selectedGroup.toLowerCase() &&
+                     v.album.trim().toLowerCase() === selectedAlbum.toLowerCase() &&
+                     v.name.trim().toLowerCase() === selectedVersion.toLowerCase()
+            );
+            if (existingVersion && existingVersion.name !== selectedVersion) {
+                await showSiteAlert(
+                    `Версия альбома «${existingVersion.name}» уже есть в базе данных. Выберите её из предложенного списка.`,
+                    '⚠️ Такая версия уже существует'
+                );
+                return;
+            }
+        }
+
+        if (cardType === 'pob') {
+            const existingStore = state.stores.find(s => s.trim().toLowerCase() === selectedStore.toLowerCase());
+            if (existingStore && existingStore !== selectedStore) {
+                await showSiteAlert(
+                    `Магазин «${existingStore}» уже есть в базе данных. Выберите его из предложенного списка.`,
+                    '⚠️ Такой магазин уже существует'
+                );
+                return;
+            }
+        }
+
+        if (cleanCaption) {
+            const existingCardSameCaption = state.globalCards.find(
+                c => (c.group || '').trim().toLowerCase() === selectedGroup.toLowerCase() &&
+                     (c.album || '').trim().toLowerCase() === selectedAlbum.toLowerCase() &&
+                     (c.caption || '').trim().toLowerCase() === cleanCaption.toLowerCase() &&
+                     (c.caption || '').trim() !== cleanCaption
+            );
+            if (existingCardSameCaption) {
+                await showSiteAlert(
+                    `Карта с описанием «${existingCardSameCaption.caption}» в этом альбоме уже существует в базе (отличается только регистр букв).`,
+                    '⚠️ Дубликат описания карты'
+                );
+                return;
+            }
         }
 
         const isClean = await checkProfanityAndWarn({
