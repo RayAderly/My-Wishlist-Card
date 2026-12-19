@@ -719,8 +719,6 @@ async function dbPut(storeName, item) {
         await sbUpsert('folders', folderToCloudRow(item));
     } else if (storeName === 'cards') {
         await sbUpsert('user_cards', userCardToCloudRow(item));
-	    } else if (storeName === 'cards') {
-        await sbUpsert('user_cards', userCardToCloudRow(item));
     } else if (storeName === 'chats') {
         await sbUpsert('chats', chatToCloudRow(item));
     } else if (storeName === 'messages') {
@@ -739,8 +737,6 @@ async function dbDelete(storeName, id) {
     } else if (storeName === 'folders') {
         await sbDeleteById('folders', id);
     } else if (storeName === 'cards') {
-        await sbDeleteById('user_cards', id);
-	    } else if (storeName === 'cards') {
         await sbDeleteById('user_cards', id);
     } else if (storeName === 'chats') {
         await sbDeleteById('chats', id);
@@ -1979,11 +1975,6 @@ detailHolder.appendChild(storePicker.element);
             alert('Укажите версию альбома.');
             return;
         }
-		
-		        if (cardType === 'album' && !selectedVersion) {
-            alert('Укажите версию альбома.');
-            return;
-        }
 
         const isClean = await checkProfanityAndWarn({
             'Группа': selectedGroup,
@@ -1992,8 +1983,6 @@ detailHolder.appendChild(storePicker.element);
             'Описание карты': captionInput.value
         });
         if (!isClean) return;
-
-        saveBtn.disabled = true;
 
         saveBtn.disabled = true;
         saveBtn.textContent = 'Сохранение...';
@@ -3562,7 +3551,8 @@ if (state.currentView === 'profile') {
     } else {
       const grid = document.createElement('div');
       grid.className = 'cards-grid';
-      dreams.forEach(c => grid.appendChild(createCardElement(c, { mode: isOwnProfile ? 'collection' : 'readonly' })
+	dreams.forEach(c => grid.appendChild(createCardElement(c, { mode: isOwnProfile ? 'collection' : 'readonly' })));
+
       main.appendChild(grid);
     }
   } else if (state.profileTab === 'binders') {
@@ -3628,7 +3618,7 @@ if (state.currentView === 'profile') {
     } else {
       const grid = document.createElement('div');
       grid.className = 'cards-grid';
-      visibleCards.forEach(c => grid.appendChild(createCardElement(c, { mode: isOwnProfile ? 'collection' : 'readonly' })
+      visibleCards.forEach(c => grid.appendChild(createCardElement(c, { mode: isOwnProfile ? 'collection' : 'readonly' })));
       main.appendChild(grid);
     }
   }
