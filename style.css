@@ -2218,3 +2218,45 @@ html.theme-black body.in-binder {
     background-image: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)) !important;
 }
 
+/* === ВРЕМЯ В СООБЩЕНИЯХ И В СПИСКЕ ЧАТОВ === */
+.chat-item-preview-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.chat-item-preview-row .chat-item-preview {
+    margin-top: 0;
+    flex: 1;
+    min-width: 0;
+}
+
+.chat-item-time {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.72;
+    flex-shrink: 0;
+}
+
+.msg-bubble {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.msg-text {
+    word-break: break-word;
+}
+
+.msg-time {
+    font-size: 10px;
+    line-height: 1;
+    opacity: 0.72;
+    margin-left: auto;
+    user-select: none;
+    flex-shrink: 0;
+}
+

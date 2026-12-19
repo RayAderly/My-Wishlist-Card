@@ -1106,9 +1106,14 @@ function renderHeaderUser() {
                 renderHeaderUser();
                 renderSidebar();
                 renderMain();
-                alert('Синхронизация завершена! Профилей в облаке: ' + usersOk);
+                await syncAllCloudData();
+                syncCurrentUserCollections();
+                renderHeaderUser();
+                renderSidebar();
+                renderMain();
+                await showSiteAlert('Синхронизация завершена! Профилей в облаке: ' + usersOk, '☁️ Синхронизация');
             } catch (err) {
-                alert('Ошибка синхронизации: ' + err.message);
+                await showSiteAlert('Ошибка синхронизации: ' + err.message, 'Ошибка');
                 syncBtn.disabled = false;
                 syncBtn.textContent = '☁️ Синхронизировать';
             }
@@ -4169,6 +4174,15 @@ async function deleteChatMessageForAll(messageId) {
     renderMain();
 }
 
+function formatMessageTime(timestamp) {
+    if (!timestamp) return '';
+    const d = new Date(Number(timestamp));
+    if (Number.isNaN(d.getTime())) return '';
+    const hours = String(d.getHours()).padStart(2, '0');
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    return `${hours}:${minutes}`;
+}
+
 /* 10. Вкладка «Сообщения» */
 if (state.currentView === 'messages') {
     if (!state.currentUser) {
@@ -4260,11 +4274,23 @@ if (state.currentView === 'messages') {
             titleRow.appendChild(badge);
         }
 
+        const previewRow = document.createElement('div');
+        previewRow.className = 'chat-item-preview-row';
+
         const preview = document.createElement('div');
         preview.className = 'chat-item-preview';
         preview.textContent = lastMsg ? lastMsg.text : 'Нет сообщений';
 
-        info.append(titleRow, preview);
+        previewRow.appendChild(preview);
+
+        if (lastMsg && lastMsg.createdAt) {
+            const timeBadge = document.createElement('span');
+            timeBadge.className = 'chat-item-time';
+            timeBadge.textContent = formatMessageTime(lastMsg.createdAt);
+            previewRow.appendChild(timeBadge);
+        }
+
+        info.append(titleRow, previewRow);
         item.append(av, info);
 
         item.onclick = () => {
@@ -4785,7 +4811,18 @@ if (state.currentView === 'messages') {
 
                 const bubble = document.createElement('div');
                 bubble.className = 'msg-bubble' + (m.senderId === HELPER_USER_ID ? ' helper-warning' : '');
-                bubble.textContent = m.text;
+
+                const textSpan = document.createElement('span');
+                textSpan.className = 'msg-text';
+                textSpan.textContent = m.text;
+                bubble.appendChild(textSpan);
+
+                if (m.createdAt) {
+                    const timeSpan = document.createElement('span');
+                    timeSpan.className = 'msg-time';
+                    timeSpan.textContent = formatMessageTime(m.createdAt);
+                    bubble.appendChild(timeSpan);
+                }
 
                 const canDeleteMsg = (isMine || isGroupModerator) && m.senderId !== HELPER_USER_ID;
                 if (canDeleteMsg) {
