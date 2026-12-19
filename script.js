@@ -4301,8 +4301,17 @@ if (state.currentView === 'messages') {
 
         const chatColorKey = 'chat_color_' + uid + '_' + activeChat.id;
         const chatWallpaperKey = 'chat_bg_' + uid + '_' + activeChat.id;
-        const savedChatColor = localStorage.getItem(chatColorKey) || getUserAccentHex();
-        const savedChatWallpaper = localStorage.getItem(chatWallpaperKey) || '';
+        const chatWallpaperPosKey = 'chat_bg_pos_' + uid + '_' + activeChat.id;
+
+        const savedChatColor = localStorage.getItem(chatColorKey)
+            || localStorage.getItem('chat_global_color_' + uid)
+            || getUserAccentHex();
+        const savedChatWallpaper = localStorage.getItem(chatWallpaperKey)
+            || localStorage.getItem('chat_global_bg_' + uid)
+            || '';
+        const savedChatPos = localStorage.getItem(chatWallpaperPosKey)
+            || localStorage.getItem('chat_global_bg_pos_' + uid)
+            || 'center';
 
         const winHeader = document.createElement('div');
         winHeader.className = 'chat-window-header';
@@ -4336,6 +4345,7 @@ if (state.currentView === 'messages') {
         const headerTools = document.createElement('div');
         headerTools.className = 'chat-header-tools';
 
+        // 1. Выбор цвета сообщений
         const chatColorLabel = document.createElement('label');
         chatColorLabel.className = 'color-picker-label';
         chatColorLabel.title = 'Цвет ваших сообщений в этом чате';
@@ -4352,6 +4362,7 @@ if (state.currentView === 'messages') {
         chatColorLabel.appendChild(chatColorPicker);
         headerTools.appendChild(chatColorLabel);
 
+        // 2. Выбор обоев из галереи
         const wpInput = document.createElement('input');
         wpInput.type = 'file';
         wpInput.accept = 'image/*';
@@ -4363,9 +4374,11 @@ if (state.currentView === 'messages') {
             try {
                 localStorage.setItem(chatWallpaperKey, imgData);
                 msgsArea.style.backgroundImage = 'url("' + imgData + '")';
+                msgsArea.style.backgroundPosition = posSelect.value || 'center';
                 clearWpBtn.style.display = 'inline-flex';
+                posSelect.style.display = 'inline-block';
             } catch {
-                alert('Фото слишком большое для сохранения в памяти браузера.');
+                await showSiteAlert('Фото слишком большое для сохранения в памяти браузера.', 'Ошибка размера');
             }
         };
 
@@ -4375,19 +4388,82 @@ if (state.currentView === 'messages') {
         wpBtn.textContent = '🖼 Обои';
         wpBtn.onclick = () => wpInput.click();
 
+        // 3. Положение обоев (верх / центр / низ / слева / справа)
+        const posSelect = document.createElement('select');
+        posSelect.className = 'filter-select';
+        posSelect.style.cssText = 'height:36px; min-width:auto; padding:0 10px; font-size:12px;';
+        posSelect.title = 'Положение картинки обоев';
+        posSelect.style.display = savedChatWallpaper ? 'inline-block' : 'none';
+
+        [
+            { value: 'center', label: 'Положение: Центр' },
+            { value: 'top', label: 'Положение: Верх' },
+            { value: 'bottom', label: 'Положение: Низ' },
+            { value: 'left', label: 'Положение: Слева' },
+            { value: 'right', label: 'Положение: Справа' }
+        ].forEach(opt => {
+            const o = document.createElement('option');
+            o.value = opt.value;
+            o.textContent = opt.label;
+            if (opt.value === savedChatPos) o.selected = true;
+            posSelect.appendChild(o);
+        });
+
+        posSelect.onchange = () => {
+            localStorage.setItem(chatWallpaperPosKey, posSelect.value);
+            msgsArea.style.backgroundPosition = posSelect.value;
+        };
+
+        // 4. Кнопка «Сбросить обои» (вместо крестика)
         const clearWpBtn = document.createElement('button');
         clearWpBtn.type = 'button';
         clearWpBtn.className = 'rename-folder-btn';
-        clearWpBtn.title = 'Убрать обои';
-        clearWpBtn.textContent = '✕';
+        clearWpBtn.textContent = 'Сбросить обои';
         clearWpBtn.style.display = savedChatWallpaper ? 'inline-flex' : 'none';
         clearWpBtn.onclick = () => {
             localStorage.removeItem(chatWallpaperKey);
+            localStorage.removeItem(chatWallpaperPosKey);
             msgsArea.style.backgroundImage = '';
             clearWpBtn.style.display = 'none';
+            posSelect.style.display = 'none';
         };
 
-        headerTools.append(wpBtn, clearWpBtn, wpInput);
+        // 5. Кнопка «Применить тему для всех чатов»
+        const applyAllChatsBtn = document.createElement('button');
+        applyAllChatsBtn.type = 'button';
+        applyAllChatsBtn.className = 'rename-folder-btn';
+        applyAllChatsBtn.textContent = 'Применить тему для всех чатов';
+        applyAllChatsBtn.onclick = async () => {
+            const currentColor = localStorage.getItem(chatColorKey) || savedChatColor;
+            const currentWp = localStorage.getItem(chatWallpaperKey) || '';
+            const currentPos = posSelect.value || 'center';
+
+            // Сохраняем как тему по умолчанию для новых чатов
+            localStorage.setItem('chat_global_color_' + uid, currentColor);
+            if (currentWp) {
+                localStorage.setItem('chat_global_bg_' + uid, currentWp);
+                localStorage.setItem('chat_global_bg_pos_' + uid, currentPos);
+            } else {
+                localStorage.removeItem('chat_global_bg_' + uid);
+                localStorage.removeItem('chat_global_bg_pos_' + uid);
+            }
+
+            // Копируем во все существующие чаты пользователя
+            myChats.forEach(c => {
+                localStorage.setItem('chat_color_' + uid + '_' + c.id, currentColor);
+                if (currentWp) {
+                    localStorage.setItem('chat_bg_' + uid + '_' + c.id, currentWp);
+                    localStorage.setItem('chat_bg_pos_' + uid + '_' + c.id, currentPos);
+                } else {
+                    localStorage.removeItem('chat_bg_' + uid + '_' + c.id);
+                    localStorage.removeItem('chat_bg_pos_' + uid + '_' + c.id);
+                }
+            });
+
+            await showSiteAlert('Цвет сообщений, обои и их положение применены ко всем вашим чатам!', 'Тема чата применена');
+        };
+
+        headerTools.append(wpBtn, posSelect, clearWpBtn, applyAllChatsBtn, wpInput);
 
         if (activeChat.type === 'group') {
             const settingsBtn = document.createElement('button');
@@ -4407,6 +4483,7 @@ if (state.currentView === 'messages') {
         msgsArea.style.setProperty('--chat-accent', savedChatColor);
         if (savedChatWallpaper) {
             msgsArea.style.backgroundImage = 'url("' + savedChatWallpaper + '")';
+            msgsArea.style.backgroundPosition = savedChatPos;
         }
 
         const msgs = state.messages.filter(m => m.chatId === activeChat.id);
