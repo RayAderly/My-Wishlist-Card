@@ -421,7 +421,7 @@ function isCreator() {
 }
 
 function isModeratorOrCreator() {
-    return state.currentUser && (state.currentUser.role === 'creator' || state.currentUser.role === 'moderator');
+    return state.currentUser && ['creator', 'moderator', 'admin'].includes(state.currentUser.role);
 }
 
 function getFolderSlots(folder) {
@@ -3004,6 +3004,8 @@ if (state.currentView === 'users') {
     return;
   }
 
+  const isAdminOrOwner = isModeratorOrCreator();
+
   const titleRow = document.createElement('div');
   titleRow.className = 'page-title-row';
   titleRow.textContent = 'Пользователи и друзья';
@@ -3013,7 +3015,9 @@ if (state.currentView === 'users') {
   searchInput.type = 'text';
   searchInput.className = 'create-input';
   searchInput.style.maxWidth = '460px';
-  searchInput.placeholder = 'Поиск пользователей по никнейму или Email...';
+  searchInput.placeholder = isAdminOrOwner
+    ? 'Поиск пользователей по никнейму или Email...'
+    : 'Введите никнейм пользователя для поиска...';
   main.appendChild(searchInput);
 
   const myFriendsIds = state.currentUser.friends || [];
@@ -3028,7 +3032,9 @@ if (state.currentView === 'users') {
 
   const allTitle = document.createElement('h3');
   allTitle.style.margin = '18px 0 4px';
-  allTitle.textContent = 'Все зарегистрированные пользователи';
+  allTitle.textContent = isAdminOrOwner
+    ? 'Все зарегистрированные пользователи'
+    : 'Поиск людей по никнейму';
   main.appendChild(allTitle);
 
   const allGrid = document.createElement('div');
@@ -3116,19 +3122,46 @@ if (state.currentView === 'users') {
   const renderLists = (q = '') => {
     friendsGrid.innerHTML = '';
     allGrid.innerHTML = '';
-    const lower = q.toLowerCase();
-    const filtered = state.users.filter(u =>
-      u.nickname.toLowerCase().includes(lower) || u.email.toLowerCase().includes(lower)
+    const cleanQ = q.trim();
+    const lower = cleanQ.toLowerCase();
+
+    // Друзья отображаются всегда (при вводе текста фильтруются по никнейму)
+    const friendsList = state.users.filter(u =>
+      myFriendsIds.includes(u.id) &&
+      (!lower || u.nickname.toLowerCase().includes(lower) || (isAdminOrOwner && u.email.toLowerCase().includes(lower)))
     );
 
-    const friendsList = filtered.filter(u => myFriendsIds.includes(u.id));
     if (friendsList.length === 0) {
       friendsGrid.innerHTML = '<div style="font-size:13px; color:var(--text-muted);">Список друзей пуст.</div>';
     } else {
       friendsList.forEach(u => friendsGrid.appendChild(renderUserCard(u)));
     }
 
-    filtered.forEach(u => allGrid.appendChild(renderUserCard(u)));
+    // Полный список виден только Создателю и Модератору/Администратору
+    if (isAdminOrOwner) {
+      const filtered = state.users.filter(u =>
+        !lower || u.nickname.toLowerCase().includes(lower) || u.email.toLowerCase().includes(lower)
+      );
+      if (filtered.length === 0) {
+        allGrid.innerHTML = '<div style="font-size:13px; color:var(--text-muted);">Пользователи не найдены.</div>';
+      } else {
+        filtered.forEach(u => allGrid.appendChild(renderUserCard(u)));
+      }
+    } else {
+      // Обычный пользователь видит людей только при вводе никнейма в поиск
+      if (!cleanQ) {
+        allGrid.innerHTML = '<div style="font-size:13px; color:var(--text-muted);">Введите никнейм в строку поиска выше, чтобы найти человека.</div>';
+      } else {
+        const foundUsers = state.users.filter(u =>
+          u.nickname.toLowerCase().includes(lower)
+        );
+        if (foundUsers.length === 0) {
+          allGrid.innerHTML = '<div style="font-size:13px; color:var(--text-muted);">Пользователь с таким никнеймом не найден.</div>';
+        } else {
+          foundUsers.forEach(u => allGrid.appendChild(renderUserCard(u)));
+        }
+      }
+    }
   };
 
   searchInput.oninput = (e) => renderLists(e.target.value);
