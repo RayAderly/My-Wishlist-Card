@@ -993,6 +993,56 @@ async function ensureTaxonomyEntry({ group, album, cardType, store, version }) {
     }
 }
 
+function rebuildTaxonomyFromExistingCards() {
+    const allCards = [...(state.globalCards || []), ...(state.allUserCards || [])];
+
+    const groupsSet = new Set(state.groups || []);
+    const storesSet = new Set(state.stores || []);
+    const albumsMap = new Map((state.albums || []).map(a => [`${a.group.toLowerCase()}::${a.name.toLowerCase()}`, a]));
+    const versionsMap = new Map((state.versions || []).map(v => [`${v.group.toLowerCase()}::${v.album.toLowerCase()}::${v.name.toLowerCase()}`, v]));
+
+    for (const c of allCards) {
+        const g = (c.group || '').trim();
+        const a = (c.album || '').trim();
+        const s = (c.store || '').trim();
+        const v = (c.version || '').trim();
+
+        if (g) groupsSet.add(g);
+        if (g && a) {
+            const aKey = `${g.toLowerCase()}::${a.toLowerCase()}`;
+            if (!albumsMap.has(aKey)) {
+                albumsMap.set(aKey, { id: aKey, group: g, name: a });
+            }
+        }
+        if (c.cardType === 'pob' && s) {
+            storesSet.add(s);
+        }
+        if (c.cardType === 'album' && g && a && v) {
+            const vKey = `${g.toLowerCase()}::${a.toLowerCase()}::${v.toLowerCase()}`;
+            if (!versionsMap.has(vKey)) {
+                versionsMap.set(vKey, { id: vKey, group: g, album: a, name: v });
+            }
+        }
+    }
+
+    state.groups = [...groupsSet].sort((a, b) => a.localeCompare(b));
+    state.stores = [...storesSet].sort((a, b) => a.localeCompare(b));
+    state.albums = [...albumsMap.values()];
+    state.versions = [...versionsMap.values()];
+}
+
+function syncCurrentUserCollections() {
+    rebuildTaxonomyFromExistingCards();
+    if (!state.currentUser) {
+        state.folders = [];
+        state.myCards = [];
+        return;
+    }
+    const uid = state.currentUser.id;
+    state.folders = state.allFolders.filter(f => f.ownerId === uid);
+    state.myCards = state.allUserCards.filter(c => c.ownerId === uid);
+}
+
 function syncCurrentUserCollections() {
     if (!state.currentUser) {
         state.folders = [];
@@ -2254,20 +2304,25 @@ detailHolder.appendChild(storePicker.element);
     saveBtn.className = 'btn-primary';
     saveBtn.textContent = 'Сохранить карту';
     saveBtn.onclick = async () => {
+        selectedGroup = groupPicker.input.value.trim();
+        selectedAlbum = albumPicker.input.value.trim();
+        selectedVersion = versionPicker.input.value.trim();
+        selectedStore = storePicker.input.value.trim();
+
         if (!imageBase64) {
-            alert('Пожалуйста, загрузите фото карты.');
+            await showSiteAlert('Пожалуйста, загрузите фото карты.', 'Проверьте данные');
             return;
         }
         if (!selectedGroup || !selectedAlbum) {
-            alert('Укажите группу и альбом.');
+            await showSiteAlert('Укажите группу и альбом.', 'Проверьте данные');
             return;
         }
         if (cardType === 'pob' && !selectedStore) {
-            alert('Укажите магазин для POB-карты.');
+            await showSiteAlert('Укажите магазин для POB-карты.', 'Проверьте данные');
             return;
         }
         if (cardType === 'album' && !selectedVersion) {
-            alert('Укажите версию альбома.');
+            await showSiteAlert('Укажите версию альбома.', 'Проверьте данные');
             return;
         }
 
@@ -2282,62 +2337,71 @@ detailHolder.appendChild(storePicker.element);
         saveBtn.disabled = true;
         saveBtn.textContent = 'Сохранение...';
 
-        await ensureTaxonomyEntry({
-            group: selectedGroup,
-            album: selectedAlbum,
-            cardType,
-            store: selectedStore,
-            version: selectedVersion
-        });
+        try {
+            await ensureTaxonomyEntry({
+                group: selectedGroup,
+                album: selectedAlbum,
+                cardType,
+                store: selectedStore,
+                version: selectedVersion
+            });
 
-        const globalId = 'gcard_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-        const globalCard = {
-            id: globalId,
-            image: imageBase64,
-            caption: captionInput.value.trim(),
-            group: selectedGroup,
-            album: selectedAlbum,
-            cardType,
-            store: cardType === 'pob' ? selectedStore : '',
-            version: cardType === 'album' ? selectedVersion : '',
-            createdBy: state.currentUser.id
-        };
+            const globalId = 'gcard_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            const globalCard = {
+                id: globalId,
+                image: imageBase64,
+                caption: captionInput.value.trim(),
+                group: selectedGroup,
+                album: selectedAlbum,
+                cardType,
+                store: cardType === 'pob' ? selectedStore : '',
+                version: cardType === 'album' ? selectedVersion : '',
+                createdBy: state.currentUser.id
+            };
 
-        const myCard = {
-            id: 'card_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-            ownerId: state.currentUser.id,
-            globalId,
-            image: imageBase64,
-            caption: captionInput.value.trim(),
-            group: selectedGroup,
-            album: selectedAlbum,
-            cardType,
-            store: cardType === 'pob' ? selectedStore : '',
-            version: cardType === 'album' ? selectedVersion : '',
-            isWish: wishCheck.checked,
-            binderIds: []
-        };
+            const myCard = {
+                id: 'card_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                ownerId: state.currentUser.id,
+                globalId,
+                image: imageBase64,
+                caption: captionInput.value.trim(),
+                group: selectedGroup,
+                album: selectedAlbum,
+                cardType,
+                store: cardType === 'pob' ? selectedStore : '',
+                version: cardType === 'album' ? selectedVersion : '',
+                isWish: wishCheck.checked,
+                binderIds: []
+            };
 
-        await dbPutLocal('globalCards', globalCard);
-        await sbUpsert('global_cards', {
-            id: globalCard.id,
-            image: globalCard.image,
-            caption: globalCard.caption,
-            group: globalCard.group,
-            album: globalCard.album,
-            card_type: globalCard.cardType,
-            store: globalCard.store,
-            version: globalCard.version,
-            created_by: globalCard.createdBy
-        });
-        state.globalCards.unshift(globalCard);
+            await dbPutLocal('globalCards', globalCard);
+            const okCloud = await sbUpsert('global_cards', {
+                id: globalCard.id,
+                image: globalCard.image,
+                caption: globalCard.caption,
+                group: globalCard.group,
+                album: globalCard.album,
+                card_type: globalCard.cardType,
+                store: globalCard.store,
+                version: globalCard.version,
+                created_by: globalCard.createdBy
+            });
+            if (!okCloud) {
+                console.warn('Не удалось сразу отправить global_cards в Supabase, сохранено локально');
+            }
+            state.globalCards.unshift(globalCard);
 
-        await dbPut('cards', myCard);
-        state.allUserCards.unshift(myCard);
-        syncCurrentUserCollections();
+            await dbPut('cards', myCard);
+            state.allUserCards.unshift(myCard);
+            syncCurrentUserCollections();
 
-        renderSidebar();
-        onSaved();
+            renderSidebar();
+            onSaved();
+        } catch (err) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Сохранить карту';
+            await showSiteAlert('Ошибка при сохранении карты: ' + err.message, 'Ошибка');
+        }
     };
 
     const cancelBtn = document.createElement('button');
@@ -2597,6 +2661,13 @@ async function deleteGlobalCard(globalId) {
   await dbDelete('globalCards', globalId);
   state.globalCards = state.globalCards.filter(c => c.id !== globalId);
 
+  const linkedUserCards = state.allUserCards.filter(c => c.globalId === globalId);
+  for (const uc of linkedUserCards) {
+    await dbDelete('cards', uc.id);
+  }
+  state.allUserCards = state.allUserCards.filter(c => c.globalId !== globalId);
+  syncCurrentUserCollections();
+
   if (cardToDelete.createdBy) {
     const cardDetails = [cardToDelete.group, cardToDelete.album, cardToDelete.caption]
       .filter(Boolean)
@@ -2753,6 +2824,41 @@ function openCardPickerForBinder(folderId) {
   backdrop.onclick = (e) => {
     if (e.target === backdrop) cleanup();
   };
+}
+
+async function deleteChatMessageForAll(messageId) {
+    if (!state.currentUser) return;
+    const msg = state.messages.find(m => m.id === messageId);
+    if (!msg) return;
+
+    const chat = state.chats.find(c => c.id === msg.chatId);
+    const uid = state.currentUser.id;
+    const isMine = msg.senderId === uid;
+    const isGroupMod = chat && chat.type === 'group' && (
+        chat.ownerId === uid || (chat.admins || []).includes(uid)
+    );
+
+    if ((!isMine && !isGroupMod) || msg.senderId === HELPER_USER_ID) return;
+
+    const confirmed = await openCustomModal({
+        title: 'Удалить сообщение?',
+        message: 'Сообщение будет удалено для всех участников чата.',
+        showInput: false,
+        confirmText: 'Удалить'
+    });
+    if (!confirmed) return;
+
+    await dbDelete('messages', messageId);
+    state.messages = state.messages.filter(m => m.id !== messageId);
+
+    if (chat) {
+        const remaining = state.messages.filter(m => m.chatId === chat.id);
+        const last = remaining[remaining.length - 1];
+        chat.updatedAt = last ? last.createdAt : (chat.updatedAt || Date.now());
+        await dbPut('chats', chat);
+    }
+
+    renderMain();
 }
 
 async function openDirectChatWithUser(targetUserId) {
