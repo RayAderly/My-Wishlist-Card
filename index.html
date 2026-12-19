@@ -32,7 +32,11 @@
             <button id="usersNavBtn" class="nav-btn" onclick="switchView('users')">
                 <span>👥 Друзья и люди</span>
             </button>
-
+			<button class="nav-btn" id="messagesNavBtn" onclick="switchView('messages')">
+			<span>💬 Сообщения</span>
+			<span class="count-badge" id="messagesCount" style="display:none;">0</span>
+			</button>
+			
             <div class="menu-section-title">Мои папки</div>
             <div id="foldersList" class="folders-list"></div>
 
