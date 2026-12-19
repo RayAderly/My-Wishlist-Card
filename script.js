@@ -642,13 +642,36 @@ function getFolderColor(folder) {
     return folder.color || localStorage.getItem('binder_color_' + folder.id) || DEFAULT_ACCENT_HEX;
 }
 
+function getUserSiteTheme() {
+    return localStorage.getItem('wishlist_site_theme') || 'light';
+}
+
+function getUserAccentHex() {
+    return localStorage.getItem('wishlist_user_accent') || DEFAULT_ACCENT_HEX;
+}
+
+function applySiteThemeAndAccent() {
+    const theme = getUserSiteTheme();
+    document.documentElement.classList.remove('theme-dark', 'theme-black');
+    if (theme === 'dark') document.documentElement.classList.add('theme-dark');
+    if (theme === 'black') document.documentElement.classList.add('theme-black');
+
+    const isBinder = Boolean(state.allFolders.find(f => f.id === state.currentView));
+    const folder = isBinder ? state.allFolders.find(f => f.id === state.currentView) : null;
+    setPageAppearance(isBinder, folder ? getFolderColor(folder) : getUserAccentHex());
+}
+
 function setPageAppearance(isBinder, hexColor) {
-    const activeHex = isBinder ? (hexColor || DEFAULT_ACCENT_HEX) : DEFAULT_ACCENT_HEX;
+    const baseHex = getUserAccentHex();
+    const activeHex = isBinder ? (hexColor || baseHex) : baseHex;
     const rgbStr = hexToRgbString(activeHex);
 
     document.documentElement.style.setProperty('--accent-rgb', rgbStr);
     document.documentElement.style.setProperty('--accent', `rgb(${rgbStr})`);
     document.documentElement.style.setProperty('--accent-light', `rgba(${rgbStr}, 0.15)`);
+
+    const theme = getUserSiteTheme();
+    const defaultBg = theme === 'black' ? '#000000' : (theme === 'dark' ? '#2B2B2B' : 'rgb(244, 245, 240)');
 
     if (isBinder) {
         document.documentElement.classList.add('in-binder');
@@ -659,10 +682,11 @@ function setPageAppearance(isBinder, hexColor) {
     } else {
         document.documentElement.classList.remove('in-binder');
         document.body.classList.remove('in-binder');
-        document.documentElement.style.setProperty('background-color', 'rgb(244, 245, 240)', 'important');
-        document.body.style.setProperty('background-color', 'rgb(244, 245, 240)', 'important');
+        document.documentElement.style.setProperty('background-color', defaultBg, 'important');
+        document.body.style.setProperty('background-color', defaultBg, 'important');
     }
 }
+
 function initDB() {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -936,7 +960,105 @@ async function startApp() {
     }
 
     syncCurrentUserCollections();
+	applySiteThemeAndAccent();
+
     switchView('home');
+}
+
+function openSiteSettingsModal() {
+    const backdrop = document.getElementById('customModalBackdrop');
+    const modalWindow = backdrop.querySelector('.modal-window');
+    const titleEl = document.getElementById('modalTitle');
+    const msgEl = document.getElementById('modalMessage');
+    const inputEl = document.getElementById('modalInput');
+    const cancelBtn = document.getElementById('modalCancelBtn');
+    const confirmBtn = document.getElementById('modalConfirmBtn');
+
+    titleEl.textContent = '⚙️ Настройки оформления сайта';
+    msgEl.style.display = 'none';
+    inputEl.style.display = 'none';
+    confirmBtn.textContent = 'Готово';
+    cancelBtn.style.display = 'none';
+
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex; flex-direction:column; gap:16px;';
+
+    const themeLabel = document.createElement('div');
+    themeLabel.style.cssText = 'font-size:14px; font-weight:700;';
+    themeLabel.textContent = 'Тема фона сайта:';
+
+    const themeGrid = document.createElement('div');
+    themeGrid.className = 'theme-switcher-grid';
+
+    const themes = [
+        { id: 'light', title: '☀️ Светлая', bg: '#f4f5f0', color: '#2c3028' },
+        { id: 'dark',  title: '🌑 Тёмная',  bg: '#2B2B2B', color: '#ffffff' },
+        { id: 'black', title: '🖤 Чёрная',  bg: '#000000', color: '#ffffff' }
+    ];
+
+    const currentTheme = getUserSiteTheme();
+    themes.forEach(t => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'theme-choice-btn' + (currentTheme === t.id ? ' active' : '');
+        btn.style.backgroundColor = t.bg;
+        btn.style.color = t.color;
+        btn.textContent = t.title;
+        btn.onclick = () => {
+            localStorage.setItem('wishlist_site_theme', t.id);
+            themeGrid.querySelectorAll('.theme-choice-btn').forEach(el => el.classList.remove('active'));
+            btn.classList.add('active');
+            applySiteThemeAndAccent();
+            renderMain();
+        };
+        themeGrid.appendChild(btn);
+    });
+
+    const accentRow = document.createElement('label');
+    accentRow.className = 'create-color-row';
+    accentRow.innerHTML = '<span>🎨 Основной цвет акцента сайта:</span>';
+
+    const accentRight = document.createElement('div');
+    accentRight.style.cssText = 'display:flex; align-items:center; gap:8px;';
+
+    const accentInput = document.createElement('input');
+    accentInput.type = 'color';
+    accentInput.className = 'color-picker-input';
+    accentInput.value = getUserAccentHex();
+    accentInput.oninput = (e) => {
+        localStorage.setItem('wishlist_user_accent', e.target.value);
+        applySiteThemeAndAccent();
+    };
+
+    const resetAccentBtn = document.createElement('button');
+    resetAccentBtn.type = 'button';
+    resetAccentBtn.className = 'rename-folder-btn';
+    resetAccentBtn.style.height = '28px';
+    resetAccentBtn.textContent = 'Сброс';
+    resetAccentBtn.onclick = (e) => {
+        e.preventDefault();
+        accentInput.value = DEFAULT_ACCENT_HEX;
+        localStorage.setItem('wishlist_user_accent', DEFAULT_ACCENT_HEX);
+        applySiteThemeAndAccent();
+    };
+
+    accentRight.append(accentInput, resetAccentBtn);
+    accentRow.appendChild(accentRight);
+
+    wrap.append(themeLabel, themeGrid, accentRow);
+    modalWindow.insertBefore(wrap, modalWindow.querySelector('.modal-actions'));
+    backdrop.classList.add('open');
+
+    const cleanup = () => {
+        backdrop.classList.remove('open');
+        cancelBtn.style.display = '';
+        wrap.remove();
+        confirmBtn.onclick = null;
+        backdrop.onclick = null;
+    };
+
+    confirmBtn.onclick = cleanup;
+    backdrop.onclick = (e) => { if (e.target === backdrop) cleanup(); };
 }
 
 function renderHeaderUser() {
@@ -944,7 +1066,6 @@ function renderHeaderUser() {
     if (!area) return;
     area.innerHTML = '';
 
-    // Кнопка видна и кликабельна только для Создателя (creator) и Администратора/Модератора (moderator/admin)
     const canSync = state.currentUser && ['creator', 'moderator', 'admin'].includes(state.currentUser.role);
     if (canSync) {
         const syncBtn = document.createElement('button');
@@ -985,7 +1106,7 @@ function renderHeaderUser() {
                 renderHeaderUser();
                 renderSidebar();
                 renderMain();
-                alert(`Синхронизация завершена! Профилей в облаке: ${usersOk}`);
+                alert('Синхронизация завершена! Профилей в облаке: ' + usersOk);
             } catch (err) {
                 alert('Ошибка синхронизации: ' + err.message);
                 syncBtn.disabled = false;
@@ -994,6 +1115,14 @@ function renderHeaderUser() {
         };
         area.appendChild(syncBtn);
     }
+
+    const settingsBtn = document.createElement('button');
+    settingsBtn.type = 'button';
+    settingsBtn.className = 'btn-secondary';
+    settingsBtn.style.cssText = 'padding:6px 12px; font-size:12px; cursor:pointer;';
+    settingsBtn.textContent = '⚙️ Настройки';
+    settingsBtn.onclick = () => openSiteSettingsModal();
+    area.appendChild(settingsBtn);
 
     const sessionIds = getSavedSessionIds();
     const savedAccounts = sessionIds
@@ -1046,6 +1175,7 @@ function renderHeaderUser() {
     arrow.style.cssText = 'font-size:11px; color:var(--accent); margin-left:2px;';
     arrow.textContent = '▾';
     profileBtn.appendChild(arrow);
+
     const dropdown = document.createElement('div');
     dropdown.className = 'header-account-dropdown';
     dropdown.style.cssText = 'position:absolute; top:calc(100% + 8px); right:0; min-width:265px; background:#ffffff; border:1.5px solid var(--accent); border-radius:16px; padding:8px; box-shadow:0 12px 28px rgba(44,48,40,0.18); display:none; flex-direction:column; gap:4px; z-index:10001;';
@@ -1071,7 +1201,7 @@ function renderHeaderUser() {
 
     const switchHeader = document.createElement('div');
     switchHeader.style.cssText = 'font-size:11px; color:var(--text-muted); padding:6px 10px 2px; border-top:1px solid rgba(44,48,40,0.1); margin-top:2px;';
-    switchHeader.textContent = `Активные аккаунты (${savedAccounts.length}/${MAX_SAVED_SESSIONS}):`;
+    switchHeader.textContent = 'Активные аккаунты (' + savedAccounts.length + '/' + MAX_SAVED_SESSIONS + '):';
     dropdown.appendChild(switchHeader);
 
     savedAccounts.forEach(acc => {
@@ -1108,7 +1238,7 @@ function renderHeaderUser() {
         }
 
         const accMail = document.createElement('span');
-        accMail.style.cssText = `font-size:10px; opacity:${isCurrent ? '0.85' : '0.65'}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;`;
+        accMail.style.cssText = 'font-size:10px; opacity:' + (isCurrent ? '0.85' : '0.65') + '; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
         accMail.textContent = acc.email;
 
         textWrap.append(nameRow, accMail);
@@ -1132,7 +1262,7 @@ function renderHeaderUser() {
     addAccItem.className = 'group-option-add';
     addAccItem.style.marginTop = '4px';
     addAccItem.textContent = savedAccounts.length < MAX_SAVED_SESSIONS
-        ? `+ Добавить аккаунт (${savedAccounts.length}/${MAX_SAVED_SESSIONS})`
+        ? '+ Добавить аккаунт (' + savedAccounts.length + '/' + MAX_SAVED_SESSIONS + ')'
         : '+ Войти в другой аккаунт';
     addAccItem.onclick = () => {
         dropdown.style.display = 'none';
@@ -1164,6 +1294,7 @@ function renderHeaderUser() {
     menuWrap.append(profileBtn, dropdown);
     area.appendChild(menuWrap);
 }
+
 function switchView(viewId) {
     if (!state.currentUser && viewId !== 'home' && viewId !== 'auth') {
         viewId = 'auth';
@@ -4168,6 +4299,11 @@ if (state.currentView === 'messages') {
             headerSub = `${activeChat.members.length} из ${MAX_GROUP_MEMBERS} участников` + (activeChat.description ? ` • ${activeChat.description}` : '');
         }
 
+        const chatColorKey = 'chat_color_' + uid + '_' + activeChat.id;
+        const chatWallpaperKey = 'chat_bg_' + uid + '_' + activeChat.id;
+        const savedChatColor = localStorage.getItem(chatColorKey) || getUserAccentHex();
+        const savedChatWallpaper = localStorage.getItem(chatWallpaperKey) || '';
+
         const winHeader = document.createElement('div');
         winHeader.className = 'chat-window-header';
 
@@ -4197,6 +4333,62 @@ if (state.currentView === 'messages') {
         leftHead.append(hAv, hText);
         winHeader.appendChild(leftHead);
 
+        const headerTools = document.createElement('div');
+        headerTools.className = 'chat-header-tools';
+
+        const chatColorLabel = document.createElement('label');
+        chatColorLabel.className = 'color-picker-label';
+        chatColorLabel.title = 'Цвет ваших сообщений в этом чате';
+        chatColorLabel.innerHTML = '<span>🎨 Цвет</span>';
+        const chatColorPicker = document.createElement('input');
+        chatColorPicker.type = 'color';
+        chatColorPicker.className = 'color-picker-input';
+        chatColorPicker.value = savedChatColor;
+        chatColorPicker.oninput = (e) => {
+            const hex = e.target.value;
+            localStorage.setItem(chatColorKey, hex);
+            msgsArea.style.setProperty('--chat-accent', hex);
+        };
+        chatColorLabel.appendChild(chatColorPicker);
+        headerTools.appendChild(chatColorLabel);
+
+        const wpInput = document.createElement('input');
+        wpInput.type = 'file';
+        wpInput.accept = 'image/*';
+        wpInput.style.display = 'none';
+        wpInput.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const imgData = await processImageFile(file, 1280);
+            try {
+                localStorage.setItem(chatWallpaperKey, imgData);
+                msgsArea.style.backgroundImage = 'url("' + imgData + '")';
+                clearWpBtn.style.display = 'inline-flex';
+            } catch {
+                alert('Фото слишком большое для сохранения в памяти браузера.');
+            }
+        };
+
+        const wpBtn = document.createElement('button');
+        wpBtn.type = 'button';
+        wpBtn.className = 'rename-folder-btn';
+        wpBtn.textContent = '🖼 Обои';
+        wpBtn.onclick = () => wpInput.click();
+
+        const clearWpBtn = document.createElement('button');
+        clearWpBtn.type = 'button';
+        clearWpBtn.className = 'rename-folder-btn';
+        clearWpBtn.title = 'Убрать обои';
+        clearWpBtn.textContent = '✕';
+        clearWpBtn.style.display = savedChatWallpaper ? 'inline-flex' : 'none';
+        clearWpBtn.onclick = () => {
+            localStorage.removeItem(chatWallpaperKey);
+            msgsArea.style.backgroundImage = '';
+            clearWpBtn.style.display = 'none';
+        };
+
+        headerTools.append(wpBtn, clearWpBtn, wpInput);
+
         if (activeChat.type === 'group') {
             const settingsBtn = document.createElement('button');
             settingsBtn.type = 'button';
@@ -4204,17 +4396,22 @@ if (state.currentView === 'messages') {
             settingsBtn.style.cssText = 'padding:6px 12px; font-size:12px;';
             settingsBtn.textContent = '⚙️ О группе';
             settingsBtn.onclick = () => openGroupSettingsModal(activeChat);
-            winHeader.appendChild(settingsBtn);
+            headerTools.appendChild(settingsBtn);
         }
 
+        winHeader.appendChild(headerTools);
         windowPanel.appendChild(winHeader);
 
         const msgsArea = document.createElement('div');
         msgsArea.className = 'chat-messages-area';
+        msgsArea.style.setProperty('--chat-accent', savedChatColor);
+        if (savedChatWallpaper) {
+            msgsArea.style.backgroundImage = 'url("' + savedChatWallpaper + '")';
+        }
 
         const msgs = state.messages.filter(m => m.chatId === activeChat.id);
         if (msgs.length === 0) {
-            msgsArea.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:13px; margin:auto;">Сообщений пока нет.</div>';
+            msgsArea.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:13px; margin:auto; background:var(--surface-card); padding:8px 14px; border-radius:12px;">Сообщений пока нет.</div>';
         } else {
             msgs.forEach(m => {
                 const isMine = m.senderId === uid;

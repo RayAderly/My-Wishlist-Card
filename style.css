@@ -1766,3 +1766,228 @@ width: 100%;
     background-color: rgba(108, 117, 125, 0.1);
     border-top: 1px solid rgba(108, 117, 125, 0.2);
 }
+
+/* === НАСТРОЙКИ ТЕМЫ САЙТА (СВЕТЛАЯ / ТЁМНАЯ / ЧЁРНАЯ) === */
+:root {
+    --user-accent-hex: #758850;
+    --surface-card: #ffffff;
+    --surface-soft: rgba(44, 48, 40, 0.08);
+    --surface-panel: rgba(255, 255, 255, 0.92);
+    --border-subtle: rgba(44, 48, 40, 0.16);
+    --incoming-msg-bg: #e4e8e1;
+    --incoming-msg-text: #1f241c;
+}
+
+html.theme-dark {
+    --bg: #2B2B2B;
+    --card-slot: #383838;
+    --caption-bg: #343434;
+    --text-dark: #f0f2ee;
+    --text-muted: #b0b5ac;
+    --surface-card: #333333;
+    --surface-soft: rgba(255, 255, 255, 0.08);
+    --surface-panel: rgba(48, 48, 48, 0.96);
+    --border-subtle: rgba(255, 255, 255, 0.14);
+    --incoming-msg-bg: #444742;
+    --incoming-msg-text: #f3f5f1;
+}
+
+html.theme-black {
+    --bg: #000000;
+    --card-slot: #161616;
+    --caption-bg: #121212;
+    --text-dark: #f5f5f5;
+    --text-muted: #9a9a9a;
+    --surface-card: #121212;
+    --surface-soft: rgba(255, 255, 255, 0.09);
+    --surface-panel: rgba(16, 16, 16, 0.96);
+    --border-subtle: rgba(255, 255, 255, 0.18);
+    --incoming-msg-bg: #262626;
+    --incoming-msg-text: #f5f5f5;
+}
+
+html.theme-dark body:not(.in-binder),
+html.theme-dark:not(.in-binder) {
+    background-color: #2B2B2B !important;
+    color: var(--text-dark);
+}
+
+html.theme-black body:not(.in-binder),
+html.theme-black:not(.in-binder) {
+    background-color: #000000 !important;
+    color: var(--text-dark);
+}
+
+html.theme-dark header,
+html.theme-dark aside,
+html.theme-black header,
+html.theme-black aside {
+    background-color: var(--bg) !important;
+    border-color: var(--border-subtle);
+}
+
+html.theme-dark header h1,
+html.theme-black header h1 {
+    color: var(--text-dark);
+}
+
+html.theme-dark aside .nav-btn,
+html.theme-black aside .nav-btn {
+    background-color: var(--surface-soft);
+    color: var(--text-dark);
+}
+
+html.theme-dark aside .nav-btn.active,
+html.theme-black aside .nav-btn.active {
+    background-color: var(--accent);
+    color: #ffffff;
+}
+
+html.theme-dark .create-input,
+html.theme-dark .modal-input,
+html.theme-dark .filter-search-input,
+html.theme-dark .filter-select,
+html.theme-dark .custom-filter-trigger,
+html.theme-dark .searchable-input,
+html.theme-dark .group-trigger,
+html.theme-dark .btn-secondary,
+html.theme-dark .header-avatar-btn,
+html.theme-dark .header-account-dropdown,
+html.theme-dark .modal-window,
+html.theme-dark .profile-header-card,
+html.theme-dark .user-card,
+html.theme-dark .add-card-form-card,
+html.theme-dark .profile-tab-btn:not(.active),
+html.theme-dark .slot-option-btn:not(.active),
+html.theme-dark .type-toggle-btn:not(.active),
+html.theme-dark .create-color-row,
+html.theme-dark .rename-folder-btn,
+html.theme-dark .color-picker-label,
+html.theme-black .create-input,
+html.theme-black .modal-input,
+html.theme-black .filter-search-input,
+html.theme-black .filter-select,
+html.theme-black .custom-filter-trigger,
+html.theme-black .searchable-input,
+html.theme-black .group-trigger,
+html.theme-black .btn-secondary,
+html.theme-black .header-avatar-btn,
+html.theme-black .header-account-dropdown,
+html.theme-black .modal-window,
+html.theme-black .profile-header-card,
+html.theme-black .user-card,
+html.theme-black .add-card-form-card,
+html.theme-black .profile-tab-btn:not(.active),
+html.theme-black .slot-option-btn:not(.active),
+html.theme-black .type-toggle-btn:not(.active),
+html.theme-black .create-color-row,
+html.theme-black .rename-folder-btn,
+html.theme-black .color-picker-label {
+    background-color: var(--surface-card) !important;
+    color: var(--text-dark) !important;
+    border-color: var(--border-subtle);
+}
+
+html.theme-dark .empty-state,
+html.theme-dark .filter-panel,
+html.theme-dark .card-column,
+html.theme-dark .binder-header-bar,
+html.theme-black .empty-state,
+html.theme-black .filter-panel,
+html.theme-black .card-column,
+html.theme-black .binder-header-bar {
+    background-color: var(--surface-soft) !important;
+}
+
+/* === ОБНОВЛЕНИЕ ЧАТОВ (СЕРЫЕ ПЛАШКИ, КОНТРАСТ СООБЩЕНИЙ, ОБОИ И ЦВЕТ) === */
+.chat-sidebar-panel,
+.chat-window-panel {
+    background-color: var(--surface-panel);
+}
+
+.chat-item {
+    background-color: #E0E0E0;
+    border: 1.5px solid #c6c6c6;
+    color: #222520;
+}
+
+html.theme-dark .chat-item {
+    background-color: #3b3b3b;
+    border-color: #555555;
+    color: #f0f2ee;
+}
+
+html.theme-black .chat-item {
+    background-color: #1c1c1c;
+    border-color: #383838;
+    color: #f5f5f5;
+}
+
+.chat-item:hover {
+    border-color: var(--accent);
+}
+
+.chat-item.active {
+    background-color: var(--accent) !important;
+    border-color: var(--accent) !important;
+    color: #ffffff !important;
+}
+
+.chat-window-header,
+.chat-input-bar {
+    background-color: var(--surface-card);
+    border-color: var(--border-subtle);
+}
+
+.chat-messages-area {
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    position: relative;
+}
+
+.msg-bubble-row.mine .msg-bubble {
+    background-color: var(--chat-accent, var(--accent)) !important;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+.msg-bubble-row.theirs .msg-bubble:not(.helper-warning) {
+    background-color: var(--incoming-msg-bg) !important;
+    color: var(--incoming-msg-text) !important;
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.chat-header-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* Кнопки выбора темы в модальном окне настроек */
+.theme-switcher-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+}
+
+.theme-choice-btn {
+    padding: 12px 10px;
+    border-radius: 14px;
+    border: 2px solid var(--border-subtle);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s ease;
+}
+
+.theme-choice-btn.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.22);
+}
