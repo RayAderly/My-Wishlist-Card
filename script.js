@@ -523,6 +523,25 @@ async function ensureHelperChatForUser(userId) {
     return chat;
 }
 
+async function sendHelperNotificationToUser(targetUserId, text) {
+    if (!targetUserId || targetUserId === HELPER_USER_ID) return;
+    await ensureHelperAccount();
+    const chat = await ensureHelperChatForUser(targetUserId);
+    if (!chat) return;
+
+    const msg = {
+        id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        chatId: chat.id,
+        senderId: HELPER_USER_ID,
+        text,
+        createdAt: Date.now()
+    };
+    await dbPut('messages', msg);
+    state.messages.push(msg);
+    chat.updatedAt = msg.createdAt;
+    await dbPut('chats', chat);
+}
+
 function containsProfanity(text) {
     if (!text) return false;
     const normalized = normalizeProfanityText(text);
@@ -2506,18 +2525,95 @@ async function addGlobalCardToMyCards(globalCard) {
 
 async function deleteGlobalCard(globalId) {
   if (!isModeratorOrCreator()) return;
-  const confirmed = await openCustomModal({
-    title: 'Удалить карту из общей базы Cards?',
-    message: 'Карта будет удалена из общего каталога для всех пользователей.',
-    showInput: false,
-    confirmText: 'Удалить'
+
+  const cardToDelete = state.globalCards.find(c => c.id === globalId);
+  if (!cardToDelete) return;
+
+  const report = await new Promise((resolve) => {
+    const backdrop = document.getElementById('customModalBackdrop');
+    const modalWindow = backdrop.querySelector('.modal-window');
+    const titleEl = document.getElementById('modalTitle');
+    const msgEl = document.getElementById('modalMessage');
+    const inputEl = document.getElementById('modalInput');
+    const cancelBtn = document.getElementById('modalCancelBtn');
+    const confirmBtn = document.getElementById('modalConfirmBtn');
+
+    titleEl.textContent = '🗑 Удаление карты из общей базы';
+    msgEl.style.display = 'block';
+    msgEl.textContent = 'Заполните отчёт для автора карты (если оставить поле пустым, поставится прочерк «—»):';
+    inputEl.style.display = 'none';
+    confirmBtn.textContent = 'Удалить и отправить отчёт';
+
+    const formWrap = document.createElement('div');
+    formWrap.style.cssText = 'display:flex; flex-direction:column; gap:10px;';
+
+    const reasonLabel = document.createElement('label');
+    reasonLabel.style.cssText = 'font-size:13px; font-weight:700; color:var(--text-dark);';
+    reasonLabel.textContent = 'Причина удаления карты:';
+
+    const reasonInput = document.createElement('textarea');
+    reasonInput.className = 'modal-input';
+    reasonInput.rows = 2;
+    reasonInput.placeholder = 'Например: дубликат, неверное фото или нецензурное описание...';
+
+    const fixLabel = document.createElement('label');
+    fixLabel.style.cssText = 'font-size:13px; font-weight:700; color:var(--text-dark);';
+    fixLabel.textContent = 'Как это можно исправить:';
+
+    const fixInput = document.createElement('textarea');
+    fixInput.className = 'modal-input';
+    fixInput.rows = 2;
+    fixInput.placeholder = 'Например: загрузите фото без лишних рамок и укажите верный альбом...';
+
+    formWrap.append(reasonLabel, reasonInput, fixLabel, fixInput);
+    modalWindow.insertBefore(formWrap, modalWindow.querySelector('.modal-actions'));
+    backdrop.classList.add('open');
+    setTimeout(() => reasonInput.focus(), 30);
+
+    const cleanup = (result) => {
+      backdrop.classList.remove('open');
+      formWrap.remove();
+      cancelBtn.onclick = null;
+      confirmBtn.onclick = null;
+      backdrop.onclick = null;
+      resolve(result);
+    };
+
+    cancelBtn.onclick = () => cleanup(null);
+    backdrop.onclick = (e) => {
+      if (e.target === backdrop) cleanup(null);
+    };
+    confirmBtn.onclick = () => {
+      cleanup({
+        reason: reasonInput.value.trim() || '—',
+        howToFix: fixInput.value.trim() || '—'
+      });
+    };
   });
-  if (!confirmed) return;
+
+  if (!report) return;
+
   await sbDeleteById('global_cards', globalId);
   await dbDelete('globalCards', globalId);
   state.globalCards = state.globalCards.filter(c => c.id !== globalId);
+
+  if (cardToDelete.createdBy) {
+    const cardDetails = [cardToDelete.group, cardToDelete.album, cardToDelete.caption]
+      .filter(Boolean)
+      .join(' • ');
+    const cardTitle = cardDetails ? `«${cardDetails}»` : 'без названия';
+
+    const notificationText =
+      `🗑 Ваша карта ${cardTitle} была удалена из общей базы Cards администрацией сайта.\n` +
+      `• Причина удаления: ${report.reason}\n` +
+      `• Как можно исправить: ${report.howToFix}`;
+
+    await sendHelperNotificationToUser(cardToDelete.createdBy, notificationText);
+  }
+
   renderSidebar();
   renderMain();
+  await showSiteAlert('Карта удалена из общей базы, а отчёт отправлен автору через Помощника сайта.', 'Готово');
 }
 
 async function toggleCardWishStatus(cardId, isWish) {

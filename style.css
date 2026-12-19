@@ -2390,3 +2390,9 @@ html.theme-black body.in-binder {
 .custom-color-hex-input:focus {
     border-color: var(--accent);
 }
+
+/* Раскрытие модального окна настроек без скролла при открытой палитре */
+.modal-window:has(.custom-color-picker-wrap.open) {
+    overflow: visible;
+    max-height: none;
+}
