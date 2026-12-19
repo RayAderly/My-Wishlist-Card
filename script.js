@@ -4435,6 +4435,15 @@ if (state.currentView === 'my-cards' || state.currentView === 'dream') {
   return;
 }
 
+function formatMessageTime(ts) {
+    if (!ts) return '';
+    const d = new Date(Number(ts));
+    if (Number.isNaN(d.getTime())) return '';
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+}
+
 /* 10. Вкладка «Сообщения» */
 if (state.currentView === 'messages') {
     if (!state.currentUser) {
