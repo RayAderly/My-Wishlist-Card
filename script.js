@@ -1086,6 +1086,47 @@ function showSiteAlert(message, title = 'Уведомление') {
     });
 }
 
+const BAD_WORDS_PATTERNS = [
+    /(?:^|[^а-яёa-z])(ху[йяюеёи]|пизд|еб[ауиоё]|ёб|бля[дт]?|сук[аи]|муд[аио]|гандон|залуп|шлюх|пидор|педик|долбо[её]б)/i,
+    /\b(fuck|shit|bitch|asshole|cunt|whore|nigger|faggot)\w*/i
+];
+
+function normalizeProfanityText(text) {
+    return (text || '')
+        .toLowerCase()
+        .replace(/a/g, 'а')
+        .replace(/e/g, 'е')
+        .replace(/o/g, 'о')
+        .replace(/p/g, 'р')
+        .replace(/c/g, 'с')
+        .replace(/y/g, 'у')
+        .replace(/x/g, 'х')
+        .replace(/k/g, 'к')
+        .replace(/[@4]/g, 'а')
+        .replace(/[6]/g, 'б')
+        .replace(/[3]/g, 'е')
+        .replace(/[1!|]/g, 'и')
+        .replace(/[0]/g, 'о')
+        .replace(/[$5]/g, 'с')
+        .replace(/[*_.\-\s]+/g, '');
+}
+
+async function checkProfanityAndWarn(fields) {
+    for (const [label, value] of Object.entries(fields)) {
+        if (!value) continue;
+        const normalized = normalizeProfanityText(value);
+        const hasBadWord = BAD_WORDS_PATTERNS.some(rx => rx.test(value) || rx.test(normalized));
+        if (hasBadWord) {
+            await showSiteAlert(
+                `В поле «${label}» обнаружена нецензурная лексика. Пожалуйста, измените текст перед добавлением карты в базу.`,
+                ' Предупреждение модерации'
+            );
+            return false;
+        }
+    }
+    return true;
+}
+
 async function renameFolder(folderId) {
     const folder = state.folders.find(f => f.id === folderId);
     if (!folder) return;
@@ -1754,6 +1795,21 @@ detailHolder.appendChild(storePicker.element);
             alert('Укажите версию альбома.');
             return;
         }
+		
+		        if (cardType === 'album' && !selectedVersion) {
+            alert('Укажите версию альбома.');
+            return;
+        }
+
+        const isClean = await checkProfanityAndWarn({
+            'Группа': selectedGroup,
+            'Альбом': selectedAlbum,
+            'Версия / Магазин': cardType === 'pob' ? selectedStore : selectedVersion,
+            'Описание карты': captionInput.value
+        });
+        if (!isClean) return;
+
+        saveBtn.disabled = true;
 
         saveBtn.disabled = true;
         saveBtn.textContent = 'Сохранение...';
