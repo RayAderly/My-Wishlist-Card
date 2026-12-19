@@ -4614,7 +4614,7 @@ if (state.currentView === 'messages') {
 
         const wpLayer = document.createElement('div');
         wpLayer.className = 'chat-wallpaper-layer';
-        msgsArea.appendChild(wpLayer);
+        windowPanel.appendChild(wpLayer);
 
         if (savedChatWallpaper) {
             updateWallpaperLayer(savedChatWallpaper, `${posCoords.x}% ${posCoords.y}%`, savedBlurPercent);

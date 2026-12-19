@@ -2094,19 +2094,22 @@ html.theme-black .chat-item {
 }
 
 /* Отдельный слой обоев внутри чата */
+.chat-window-panel {
+    position: relative;
+}
+
 .chat-messages-area {
     position: relative;
     overflow-x: hidden;
+    background: transparent !important;
 }
 
 .chat-wallpaper-layer {
-    position: sticky;
-    top: 0;
+    position: absolute;
+    top: 64px;
+    bottom: 62px;
     left: 0;
-    width: 100%;
-    height: 100%;
-    min-height: 100%;
-    margin-bottom: -100%;
+    right: 0;
     background-size: cover;
     background-position: 50% 50%;
     background-repeat: no-repeat;
@@ -2115,7 +2118,14 @@ html.theme-black .chat-item {
     transition: filter 0.12s ease;
 }
 
-.chat-messages-area > *:not(.chat-wallpaper-layer) {
+.chat-window-header,
+.chat-input-bar,
+.chat-readonly-notice {
+    position: relative;
+    z-index: 2;
+}
+
+.chat-messages-area > * {
     position: relative;
     z-index: 1;
 }
