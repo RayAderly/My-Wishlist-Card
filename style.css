@@ -2129,3 +2129,41 @@ html.theme-black .chat-item {
     position: relative;
     z-index: 1;
 }
+
+/* === РАЗМЕР СООБЩЕНИЙ И КНОПКА УДАЛЕНИЯ СООБЩЕНИЯ === */
+.msg-bubble {
+    font-size: var(--chat-msg-size, 14px) !important;
+    padding: calc(var(--chat-msg-size, 14px) * 0.7) calc(var(--chat-msg-size, 14px) * 1.0) !important;
+}
+
+.msg-bubble-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.msg-delete-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-card);
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+    opacity: 0;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.msg-bubble-row:hover .msg-delete-btn {
+    opacity: 1;
+}
+
+.msg-delete-btn:hover {
+    color: #d9534f;
+    border-color: #d9534f;
+}

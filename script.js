@@ -4155,6 +4155,20 @@ if (state.currentView === 'my-cards' || state.currentView === 'dream') {
   return;
 }
 
+async function deleteChatMessageForAll(messageId) {
+    const confirmed = await openCustomModal({
+        title: 'Удалить сообщение для всех?',
+        message: 'Сообщение будет безвозвратно удалено из базы для всех участников чата без пометки об удалении.',
+        showInput: false,
+        confirmText: 'Удалить'
+    });
+    if (!confirmed) return;
+
+    await dbDelete('messages', messageId);
+    state.messages = state.messages.filter(m => m.id !== messageId);
+    renderMain();
+}
+
 /* 10. Вкладка «Сообщения» */
 if (state.currentView === 'messages') {
     if (!state.currentUser) {
@@ -4303,6 +4317,7 @@ if (state.currentView === 'messages') {
         const chatWallpaperKey = 'chat_bg_' + uid + '_' + activeChat.id;
         const chatWallpaperPosKey = 'chat_bg_pos_' + uid + '_' + activeChat.id;
         const chatWallpaperBlurKey = 'chat_bg_blur_' + uid + '_' + activeChat.id;
+        const chatMsgSizeKey = 'chat_msg_size_' + uid + '_' + activeChat.id;
 
         const savedChatColor = localStorage.getItem(chatColorKey)
             || localStorage.getItem('chat_global_color_' + uid)
@@ -4319,6 +4334,13 @@ if (state.currentView === 'messages') {
             ?? 0
         );
         if (Number.isNaN(savedBlurPercent)) savedBlurPercent = 0;
+
+        let savedMsgSize = Number(
+            localStorage.getItem(chatMsgSizeKey)
+            ?? localStorage.getItem('chat_global_msg_size_' + uid)
+            ?? 14
+        );
+        if (Number.isNaN(savedMsgSize) || savedMsgSize < 11 || savedMsgSize > 26) savedMsgSize = 14;
 
         const legacyPosMap = {
             center: '50% 50%',
@@ -4404,6 +4426,7 @@ if (state.currentView === 'messages') {
             wpLayer.style.transform = px > 0 ? 'scale(1.06)' : 'scale(1)';
         };
 
+        // 1. Цвет сообщений
         const chatColorLabel = document.createElement('label');
         chatColorLabel.className = 'chat-dropdown-row';
         chatColorLabel.innerHTML = '<span>🎨 Цвет ваших сообщений</span>';
@@ -4419,6 +4442,62 @@ if (state.currentView === 'messages') {
         chatColorLabel.appendChild(chatColorPicker);
         settingsDropdown.appendChild(chatColorLabel);
 
+        // 2. Размер сообщений + выпадающий ползунок
+        const sizeToggleBtn = document.createElement('button');
+        sizeToggleBtn.type = 'button';
+        sizeToggleBtn.className = 'chat-dropdown-btn';
+
+        const updateSizeBtnText = () => {
+            sizeToggleBtn.innerHTML = `<span>🔠 Размер сообщений: <b>${savedMsgSize}px</b></span><span>▾</span>`;
+        };
+        updateSizeBtnText();
+
+        const sizeSubMenu = document.createElement('div');
+        sizeSubMenu.className = 'chat-blur-submenu';
+        sizeSubMenu.style.display = 'none';
+
+        const sizeHeaderRow = document.createElement('div');
+        sizeHeaderRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700;';
+        const sizeValLabel = document.createElement('span');
+        sizeValLabel.textContent = `Размер текста: ${savedMsgSize}px`;
+
+        const sizeResetSmall = document.createElement('button');
+        sizeResetSmall.type = 'button';
+        sizeResetSmall.className = 'filter-reset-btn';
+        sizeResetSmall.style.cssText = 'height:24px; padding:0 8px; font-size:11px;';
+        sizeResetSmall.textContent = '14px';
+
+        sizeHeaderRow.append(sizeValLabel, sizeResetSmall);
+
+        const sizeRange = document.createElement('input');
+        sizeRange.type = 'range';
+        sizeRange.min = '11';
+        sizeRange.max = '26';
+        sizeRange.step = '1';
+        sizeRange.value = String(savedMsgSize);
+        sizeRange.className = 'chat-blur-slider';
+
+        sizeRange.oninput = (e) => {
+            savedMsgSize = Number(e.target.value);
+            localStorage.setItem(chatMsgSizeKey, String(savedMsgSize));
+            sizeValLabel.textContent = `Размер текста: ${savedMsgSize}px`;
+            updateSizeBtnText();
+            msgsArea.style.setProperty('--chat-msg-size', savedMsgSize + 'px');
+        };
+
+        sizeResetSmall.onclick = () => {
+            sizeRange.value = '14';
+            sizeRange.oninput({ target: sizeRange });
+        };
+
+        sizeSubMenu.append(sizeHeaderRow, sizeRange);
+
+        sizeToggleBtn.onclick = () => {
+            const isSubOpen = sizeSubMenu.style.display === 'flex';
+            sizeSubMenu.style.display = isSubOpen ? 'none' : 'flex';
+        };
+
+        // 3. Выбор обоев из галереи
         const wpInput = document.createElement('input');
         wpInput.type = 'file';
         wpInput.accept = 'image/*';
@@ -4430,6 +4509,7 @@ if (state.currentView === 'messages') {
         wpBtn.textContent = '🖼 Выбрать обои из галереи';
         wpBtn.onclick = () => wpInput.click();
 
+        // 4. Кнопка свободного перетаскивания обоев
         let isMoveMode = false;
         const moveWpBtn = document.createElement('button');
         moveWpBtn.type = 'button';
@@ -4451,6 +4531,7 @@ if (state.currentView === 'messages') {
         };
         moveWpBtn.onclick = () => toggleMoveMode();
 
+        // 5. Размытие обоев (блюр) + выпадающий ползунок
         const blurToggleBtn = document.createElement('button');
         blurToggleBtn.type = 'button';
         blurToggleBtn.className = 'chat-dropdown-btn';
@@ -4507,6 +4588,7 @@ if (state.currentView === 'messages') {
             blurSubMenu.style.display = isSubOpen ? 'none' : 'flex';
         };
 
+        // 6. Сбросить обои
         const clearWpBtn = document.createElement('button');
         clearWpBtn.type = 'button';
         clearWpBtn.className = 'chat-dropdown-btn danger';
@@ -4545,6 +4627,7 @@ if (state.currentView === 'messages') {
             }
         };
 
+        // 7. Применить тему для всех чатов
         const applyAllChatsBtn = document.createElement('button');
         applyAllChatsBtn.type = 'button';
         applyAllChatsBtn.className = 'chat-dropdown-btn';
@@ -4557,6 +4640,7 @@ if (state.currentView === 'messages') {
             const currentPos = `${posCoords.x.toFixed(1)}% ${posCoords.y.toFixed(1)}%`;
 
             localStorage.setItem('chat_global_color_' + uid, currentColor);
+            localStorage.setItem('chat_global_msg_size_' + uid, String(savedMsgSize));
             if (currentWp) {
                 localStorage.setItem('chat_global_bg_' + uid, currentWp);
                 localStorage.setItem('chat_global_bg_pos_' + uid, currentPos);
@@ -4569,6 +4653,7 @@ if (state.currentView === 'messages') {
 
             myChats.forEach(c => {
                 localStorage.setItem('chat_color_' + uid + '_' + c.id, currentColor);
+                localStorage.setItem('chat_msg_size_' + uid + '_' + c.id, String(savedMsgSize));
                 if (currentWp) {
                     localStorage.setItem('chat_bg_' + uid + '_' + c.id, currentWp);
                     localStorage.setItem('chat_bg_pos_' + uid + '_' + c.id, currentPos);
@@ -4580,10 +4665,9 @@ if (state.currentView === 'messages') {
                 }
             });
 
-            await showSiteAlert('Цвет сообщений, обои, размытие и положение применены ко всем вашим чатам!', 'Тема чата применена');
+            await showSiteAlert('Цвет, размер сообщений, обои, размытие и положение применены ко всем вашим чатам!', 'Тема чата применена');
         };
-
-        settingsDropdown.append(wpBtn, moveWpBtn, blurToggleBtn, blurSubMenu, clearWpBtn, applyAllChatsBtn, wpInput);
+        settingsDropdown.append(sizeToggleBtn, sizeSubMenu, wpBtn, moveWpBtn, blurToggleBtn, blurSubMenu, clearWpBtn, applyAllChatsBtn, wpInput);
         settingsMenuWrap.append(toggleSettingsBtn, settingsDropdown);
 
         const floatingDoneBtn = document.createElement('button');
@@ -4611,6 +4695,7 @@ if (state.currentView === 'messages') {
         const msgsArea = document.createElement('div');
         msgsArea.className = 'chat-messages-area';
         msgsArea.style.setProperty('--chat-accent', savedChatColor);
+        msgsArea.style.setProperty('--chat-msg-size', savedMsgSize + 'px');
 
         const wpLayer = document.createElement('div');
         wpLayer.className = 'chat-wallpaper-layer';
@@ -4675,6 +4760,10 @@ if (state.currentView === 'messages') {
         msgsArea.addEventListener('touchend', onDragEnd);
 
         const msgs = state.messages.filter(m => m.chatId === activeChat.id);
+        const isGroupModerator = activeChat.type === 'group' && (
+            activeChat.ownerId === uid || (activeChat.admins || []).includes(uid)
+        );
+
         if (msgs.length === 0) {
             msgsArea.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:13px; margin:auto; background:var(--surface-card); padding:8px 14px; border-radius:12px;">Сообщений пока нет.</div>';
         } else {
@@ -4691,15 +4780,39 @@ if (state.currentView === 'messages') {
                     row.appendChild(sName);
                 }
 
+                const bubbleWrap = document.createElement('div');
+                bubbleWrap.className = 'msg-bubble-wrap';
+
                 const bubble = document.createElement('div');
                 bubble.className = 'msg-bubble' + (m.senderId === HELPER_USER_ID ? ' helper-warning' : '');
                 bubble.textContent = m.text;
 
-                row.appendChild(bubble);
+                const canDeleteMsg = (isMine || isGroupModerator) && m.senderId !== HELPER_USER_ID;
+                if (canDeleteMsg) {
+                    const delMsgBtn = document.createElement('button');
+                    delMsgBtn.type = 'button';
+                    delMsgBtn.className = 'msg-delete-btn';
+                    delMsgBtn.title = 'Удалить сообщение для всех';
+                    delMsgBtn.textContent = '🗑';
+                    delMsgBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        deleteChatMessageForAll(m.id);
+                    };
+                    if (isMine) {
+                        bubbleWrap.append(delMsgBtn, bubble);
+                    } else {
+                        bubbleWrap.append(bubble, delMsgBtn);
+                    }
+                } else {
+                    bubbleWrap.appendChild(bubble);
+                }
+
+                row.appendChild(bubbleWrap);
                 msgsArea.appendChild(row);
             });
         }
         windowPanel.appendChild(msgsArea);
+
         setTimeout(() => { msgsArea.scrollTop = msgsArea.scrollHeight; }, 10);
         const canWrite = !isHelperChat || isHelperAccount;
         if (!canWrite) {
