@@ -833,6 +833,7 @@ function renderHeaderUser() {
     goProfileItem.onclick = () => {
         dropdown.style.display = 'none';
         state.viewedProfileId = state.currentUser.id;
+        state.viewedProfileUserId = state.currentUser.id;
         state.profileTab = 'binders';
         switchView('profile');
     };
@@ -888,6 +889,8 @@ function renderHeaderUser() {
             dropdown.style.display = 'none';
             if (isCurrent) return;
             state.currentUser = acc;
+            state.viewedProfileId = null;
+            state.viewedProfileUserId = null;
             addSessionUserId(acc.id);
             syncCurrentUserCollections();
             switchView('home');
