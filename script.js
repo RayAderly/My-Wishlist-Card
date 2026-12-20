@@ -148,6 +148,7 @@ function userToCloudRow(u) {
         password_hash: u.passwordHash || '',
         nickname: u.nickname || 'Пользователь',
         avatar: u.avatar || DEFAULT_AVATAR,
+        banner: u.banner || '',
         bio: u.bio || '',
         role: u.role || 'user',
         friends: Array.isArray(u.friends) ? u.friends : [],
@@ -168,6 +169,7 @@ function cloudRowToUser(r) {
         passwordHash: r.password_hash || '',
         nickname: r.nickname || 'Пользователь',
         avatar: r.avatar || DEFAULT_AVATAR,
+        banner: r.banner || '',
         bio: r.bio || '',
         role: r.role || 'user',
         friends: Array.isArray(r.friends) ? r.friends : [],
@@ -4705,6 +4707,53 @@ function openEditProfileModal() {
   const formWrap = document.createElement('div');
   formWrap.style.cssText = 'display:flex; flex-direction:column; gap:12px;';
 
+  /* Выбор баннера */
+  let newBanner = user.banner || '';
+  const bannerBox = document.createElement('div');
+  bannerBox.className = 'profile-edit-banner-preview';
+  if (newBanner) {
+    bannerBox.style.backgroundImage = `url("${newBanner}")`;
+  }
+
+  const bannerControls = document.createElement('div');
+  bannerControls.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap; z-index:2;';
+
+  const bannerBtn = document.createElement('button');
+  bannerBtn.type = 'button';
+  bannerBtn.className = 'btn-secondary';
+  bannerBtn.style.cssText = 'padding:6px 12px; font-size:12px;';
+  bannerBtn.textContent = newBanner ? '🖼 Изменить баннер' : '🖼 Выбрать баннер из галереи';
+
+  const clearBannerBtn = document.createElement('button');
+  clearBannerBtn.type = 'button';
+  clearBannerBtn.className = 'btn-secondary';
+  clearBannerBtn.style.cssText = 'padding:6px 10px; font-size:12px; color:#d9534f; border-color:#f5c2c7;' + (newBanner ? '' : 'display:none;');
+  clearBannerBtn.textContent = '✕ Убрать';
+  clearBannerBtn.onclick = () => {
+    newBanner = '';
+    bannerBox.style.backgroundImage = '';
+    bannerBtn.textContent = '🖼 Выбрать баннер из галереи';
+    clearBannerBtn.style.display = 'none';
+  };
+
+  const bannerInput = document.createElement('input');
+  bannerInput.type = 'file';
+  bannerInput.accept = 'image/*';
+  bannerInput.style.display = 'none';
+  bannerBtn.onclick = () => bannerInput.click();
+  bannerInput.onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    newBanner = await processImageFile(file, 1200);
+    bannerBox.style.backgroundImage = `url("${newBanner}")`;
+    bannerBtn.textContent = '🖼 Изменить баннер';
+    clearBannerBtn.style.display = '';
+  };
+
+  bannerControls.append(bannerBtn, clearBannerBtn, bannerInput);
+  bannerBox.appendChild(bannerControls);
+
+  /* Выбор аватара */
   let newAvatar = user.avatar || DEFAULT_AVATAR;
   const avRow = document.createElement('div');
   avRow.style.cssText = 'display:flex; align-items:center; gap:12px;';
@@ -4754,7 +4803,7 @@ function openEditProfileModal() {
   bioField.value = user.bio || '';
   bioField.placeholder = 'Описание профиля...';
 
-  formWrap.append(avRow, nickField, bioField);
+  formWrap.append(bannerBox, avRow, nickField, bioField);
   modalWindow.insertBefore(formWrap, modalWindow.querySelector('.modal-actions'));
   backdrop.classList.add('open');
 
@@ -4774,6 +4823,7 @@ function openEditProfileModal() {
       user.nickname = trimmedNick;
       user.lastNickChange = Date.now();
     }
+    user.banner = newBanner;
     user.avatar = newAvatar;
     user.bio = bioField.value.trim();
     await dbPut('users', user);
@@ -4839,6 +4889,22 @@ if (state.currentView === 'profile') {
   const isOwnProfile = state.currentUser && state.currentUser.id === viewedUser.id;
   const profileHeader = document.createElement('div');
   profileHeader.className = 'profile-header-card';
+
+  if (viewedUser.banner) {
+    profileHeader.classList.add('has-profile-banner');
+    const bannerLayer = document.createElement('div');
+    bannerLayer.className = 'profile-banner-bg';
+    bannerLayer.style.backgroundImage = `url("${viewedUser.banner}")`;
+    profileHeader.appendChild(bannerLayer);
+  }
+
+  const avatarZone = document.createElement('div');
+  avatarZone.className = 'profile-avatar-zone';
+
+  const avatar = document.createElement('img');
+  avatar.src = viewedUser.avatar || DEFAULT_AVATAR;
+  avatar.className = 'profile-big-avatar';
+  avatarZone.appendChild(avatar);
 
   const avatar = document.createElement('img');
   avatar.src = viewedUser.avatar || DEFAULT_AVATAR;
