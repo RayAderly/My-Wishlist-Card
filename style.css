@@ -2768,8 +2768,8 @@ html.theme-black {
     top: 0;
     bottom: 0;
     left: 0;
-    width: 48%;
-    min-width: 280px;
+    width: 55%;
+    min-width: 300px;
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
@@ -2777,7 +2777,7 @@ html.theme-black {
     pointer-events: none;
 }
 
-/* Плавное растворение баннера в цвет темы перед правой частью */
+/* Плавное растворение баннера в цвет темы */
 .profile-banner-bg::after {
     content: '';
     position: absolute;
@@ -2785,8 +2785,8 @@ html.theme-black {
     background: linear-gradient(
         to right,
         rgba(0, 0, 0, 0) 0%,
-        rgba(0, 0, 0, 0) 48%,
-        var(--profile-card-bg) 98%,
+        rgba(0, 0, 0, 0) 45%,
+        var(--profile-card-bg) 96%,
         var(--profile-card-bg) 100%
     );
 }
@@ -2794,8 +2794,6 @@ html.theme-black {
 .profile-avatar-zone {
     position: relative;
     z-index: 1;
-    width: 44%;
-    min-width: 220px;
     display: flex;
     align-items: center;
     justify-content: flex-start;
@@ -2806,9 +2804,18 @@ html.theme-black {
 .profile-info-col {
     position: relative;
     z-index: 1;
-    flex: 1;
-    min-width: 280px;
-    padding-left: 12px;
+    margin-left: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: right;
+    max-width: 62%;
+}
+
+.profile-info-col > div:first-child,
+.profile-info-col .ult-groups-bar,
+.profile-info-col > div:last-child {
+    justify-content: flex-end;
 }
 
 /* Превью баннера в окне редактирования профиля */
@@ -2827,7 +2834,7 @@ html.theme-black {
     overflow: hidden;
 }
 
-@media (max-width: 650px) {
+@media (max-width: 750px) {
     .profile-header-card {
         flex-direction: column;
         align-items: flex-start;
@@ -2848,11 +2855,16 @@ html.theme-black {
         );
     }
 
-    .profile-avatar-zone {
-        width: auto;
+    .profile-info-col {
+        margin-left: 0;
+        align-items: flex-start;
+        text-align: left;
+        max-width: 100%;
     }
 
-    .profile-info-col {
-        padding-left: 0;
+    .profile-info-col > div:first-child,
+    .profile-info-col .ult-groups-bar,
+    .profile-info-col > div:last-child {
+        justify-content: flex-start;
     }
 }
