@@ -533,37 +533,35 @@ async function syncAllCloudData() {
     ]);
 
     if (Array.isArray(cloudChats)) {
-        const cloudIds = new Set(cloudChats.map(r => r.id));
-        const mergedChats = [];
+        const chatsMap = new Map();
         for (const r of cloudChats) {
             const mapped = cloudRowToChat(r);
-            mergedChats.push(mapped);
+            chatsMap.set(mapped.id, mapped);
             await dbPutLocal('chats', mapped);
         }
         for (const c of state.chats) {
-            if (!cloudIds.has(c.id)) {
+            if (!chatsMap.has(c.id)) {
                 const ok = await sbUpsert('chats', chatToCloudRow(c));
-                if (ok) mergedChats.push(c);
+                if (ok) chatsMap.set(c.id, c);
             }
         }
-        state.chats = mergedChats;
+        state.chats = [...chatsMap.values()];
     }
 
     if (Array.isArray(cloudMessages)) {
-        const cloudIds = new Set(cloudMessages.map(r => r.id));
-        const mergedMsgs = [];
+        const msgsMap = new Map();
         for (const r of cloudMessages) {
             const mapped = cloudRowToMessage(r);
-            mergedMsgs.push(mapped);
+            msgsMap.set(mapped.id, mapped);
             await dbPutLocal('messages', mapped);
         }
         for (const m of state.messages) {
-            if (!cloudIds.has(m.id)) {
+            if (!msgsMap.has(m.id)) {
                 const ok = await sbUpsert('messages', messageToCloudRow(m));
-                if (ok) mergedMsgs.push(m);
+                if (ok) msgsMap.set(m.id, m);
             }
         }
-        state.messages = mergedMsgs.sort((a, b) => a.createdAt - b.createdAt);
+        state.messages = [...msgsMap.values()].sort((a, b) => a.createdAt - b.createdAt);
     }
 
     if (Array.isArray(cloudPending)) {
@@ -6804,34 +6802,53 @@ document.addEventListener('DOMContentLoaded', () => {
   startApp();
 });
 
-/* Фоновое обновление статусов пользователей в реальном времени */
+/* Фоновое обновление статусов, чатов и новых сообщений в реальном времени */
 setInterval(async () => {
     if (!state.currentUser || document.visibilityState !== 'visible') return;
 
     const freshUsers = await sbSelect('app_users', '?select=id,last_seen,hide_last_seen,last_seen_exceptions');
-    if (!Array.isArray(freshUsers)) return;
-
     let changed = false;
-    for (const r of freshUsers) {
-        const u = state.users.find(item => item.id === r.id);
-        if (!u) continue;
-        const newLastSeen = Number(r.last_seen || 0);
-        const newHide = Boolean(r.hide_last_seen);
-        const newExc = Array.isArray(r.last_seen_exceptions) ? r.last_seen_exceptions : [];
 
-        if (
-            u.lastSeen !== newLastSeen ||
-            u.hideLastSeen !== newHide ||
-            JSON.stringify(u.lastSeenExceptions || []) !== JSON.stringify(newExc)
-        ) {
-            u.lastSeen = newLastSeen;
-            u.hideLastSeen = newHide;
-            u.lastSeenExceptions = newExc;
-            changed = true;
+    if (Array.isArray(freshUsers)) {
+        for (const r of freshUsers) {
+            const u = state.users.find(item => item.id === r.id);
+            if (!u) continue;
+            const newLastSeen = Number(r.last_seen || 0);
+            const newHide = Boolean(r.hide_last_seen);
+            const newExc = Array.isArray(r.last_seen_exceptions) ? r.last_seen_exceptions : [];
+
+            if (
+                u.lastSeen !== newLastSeen ||
+                u.hideLastSeen !== newHide ||
+                JSON.stringify(u.lastSeenExceptions || []) !== JSON.stringify(newExc)
+            ) {
+                u.lastSeen = newLastSeen;
+                u.hideLastSeen = newHide;
+                u.lastSeenExceptions = newExc;
+                changed = true;
+            }
         }
     }
 
-    if (changed && state.currentView === 'messages') {
-        renderMain();
+    if (state.currentView === 'messages') {
+        const [freshChats, freshMessages] = await Promise.all([
+            sbSelect('chats', '?select=*&order=updated_at.desc'),
+            sbSelect('messages', '?select=*&order=created_at.asc')
+        ]);
+
+        if (Array.isArray(freshChats) && freshChats.length !== state.chats.length) {
+            state.chats = freshChats.map(cloudRowToChat);
+            changed = true;
+        }
+        if (Array.isArray(freshMessages) && freshMessages.length !== state.messages.length) {
+            state.messages = freshMessages.map(cloudRowToMessage).sort((a, b) => a.createdAt - b.createdAt);
+            changed = true;
+        }
+
+        const activeInput = document.querySelector('.chat-input-bar input');
+        const isTyping = activeInput && document.activeElement === activeInput && activeInput.value.length > 0;
+        if (changed && !isTyping) {
+            renderMain();
+        }
     }
 }, 10000);

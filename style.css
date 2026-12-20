@@ -2758,7 +2758,7 @@ html.theme-black {
     overflow: hidden;
     background-color: var(--profile-card-bg) !important;
     justify-content: flex-start;
-    gap: 26px;
+    gap: 24px;
 }
 
 .profile-banner-bg {
@@ -2766,8 +2766,9 @@ html.theme-black {
     top: 0;
     bottom: 0;
     left: 0;
-    width: 46%;
-    min-width: 240px;
+    width: 34%;
+    min-width: 210px;
+    max-width: 360px;
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
@@ -2775,7 +2776,7 @@ html.theme-black {
     pointer-events: none;
 }
 
-/* Плавное затемнение / растворение баннера в цвет темы к зоне информации */
+/* Плавное растворение баннера строго до начала текстовой зоны */
 .profile-banner-bg::after {
     content: '';
     position: absolute;
@@ -2783,8 +2784,8 @@ html.theme-black {
     background: linear-gradient(
         to right,
         rgba(0, 0, 0, 0) 0%,
-        rgba(0, 0, 0, 0) 38%,
-        var(--profile-card-bg) 96%,
+        rgba(0, 0, 0, 0) 45%,
+        var(--profile-card-bg) 98%,
         var(--profile-card-bg) 100%
     );
 }
@@ -2792,10 +2793,11 @@ html.theme-black {
 .profile-avatar-zone {
     position: relative;
     z-index: 1;
+    width: clamp(190px, 28%, 310px);
     display: flex;
     align-items: center;
-    justify-content: center;
-    padding: 8px 18px 8px 6px;
+    justify-content: flex-start;
+    padding: 8px 16px 8px 10px;
     flex-shrink: 0;
 }
 
@@ -2804,6 +2806,7 @@ html.theme-black {
     z-index: 1;
     flex: 1;
     min-width: 260px;
+    padding-left: 8px;
 }
 
 /* Превью баннера в окне редактирования профиля */
@@ -2822,7 +2825,6 @@ html.theme-black {
     overflow: hidden;
 }
 
-/* На узких экранах (мобильных) градиент идёт сверху вниз */
 @media (max-width: 650px) {
     .profile-header-card {
         flex-direction: column;
@@ -2831,6 +2833,7 @@ html.theme-black {
 
     .profile-banner-bg {
         width: 100%;
+        max-width: none;
         height: 165px;
         bottom: auto;
     }
@@ -2842,5 +2845,13 @@ html.theme-black {
             rgba(0, 0, 0, 0) 40%,
             var(--profile-card-bg) 98%
         );
+    }
+
+    .profile-avatar-zone {
+        width: auto;
+    }
+
+    .profile-info-col {
+        padding-left: 0;
     }
 }
