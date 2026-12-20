@@ -156,7 +156,8 @@ function userToCloudRow(u) {
         is_banned: Boolean(u.isBanned),
         last_seen: Number(u.lastSeen || 0),
         hide_last_seen: Boolean(u.hideLastSeen),
-        last_seen_exceptions: Array.isArray(u.lastSeenExceptions) ? u.lastSeenExceptions : []
+        last_seen_exceptions: Array.isArray(u.lastSeenExceptions) ? u.lastSeenExceptions : [],
+        ult_groups: Array.isArray(u.ultGroups) ? u.ultGroups : []
     };
 }
 
@@ -175,7 +176,8 @@ function cloudRowToUser(r) {
         isBanned: Boolean(r.is_banned),
         lastSeen: Number(r.last_seen || 0),
         hideLastSeen: Boolean(r.hide_last_seen),
-        lastSeenExceptions: Array.isArray(r.last_seen_exceptions) ? r.last_seen_exceptions : []
+        lastSeenExceptions: Array.isArray(r.last_seen_exceptions) ? r.last_seen_exceptions : [],
+        ultGroups: Array.isArray(r.ult_groups) ? r.ult_groups : []
     };
 }
 
@@ -4830,6 +4832,10 @@ if (state.currentView === 'profile') {
     return;
   }
 
+  if (!Array.isArray(viewedUser.ultGroups)) {
+    viewedUser.ultGroups = [];
+  }
+
   const isOwnProfile = state.currentUser && state.currentUser.id === viewedUser.id;
   const profileHeader = document.createElement('div');
   profileHeader.className = 'profile-header-card';
@@ -4870,6 +4876,135 @@ if (state.currentView === 'profile') {
   bioEl.textContent = viewedUser.bio || 'Описание профиля пока не заполнено.';
 
   infoCol.append(nameRow, bioEl);
+
+  /* === УЛЬТ-ГРУППЫ (ДО 3 ШТУК ИЗ БАЗЫ КАРТОЧЕК) === */
+  const dbGroups = uniqueCaseInsensitive([
+    ...(state.groups || []),
+    ...(state.globalCards || []).map(c => c.group),
+    ...(state.allUserCards || []).map(c => c.group)
+  ]);
+
+  const ultWrap = document.createElement('div');
+  ultWrap.className = 'ult-groups-bar';
+
+  const createGroupPickerControl = ({ isInitialRect, onSelectGroup }) => {
+    const pickerWrap = document.createElement('div');
+    pickerWrap.className = 'ult-picker-wrap';
+
+    const triggerBtn = document.createElement('button');
+    triggerBtn.type = 'button';
+    if (isInitialRect) {
+      triggerBtn.className = 'ult-select-rect-btn';
+      triggerBtn.innerHTML = '<span>Выбрать ульт группу</span><span>▾</span>';
+    } else {
+      triggerBtn.className = 'ult-add-circle-btn';
+      triggerBtn.title = 'Добавить ещё ульт-группу';
+      triggerBtn.textContent = '+';
+    }
+
+    const dropdown = document.createElement('div');
+    dropdown.className = 'ult-dropdown-menu';
+
+    const searchInput = document.createElement('input');
+    searchInput.type = 'text';
+    searchInput.className = 'group-search-input';
+    searchInput.placeholder = 'Поиск группы из базы...';
+
+    const listBox = document.createElement('div');
+    listBox.className = 'group-options-list';
+
+    const renderOptions = (q = '') => {
+      listBox.innerHTML = '';
+      const lower = q.trim().toLowerCase();
+      const selectedSet = new Set((viewedUser.ultGroups || []).map(g => g.toLowerCase()));
+      const available = dbGroups.filter(g => !selectedSet.has(g.toLowerCase()) && (!lower || g.toLowerCase().includes(lower)));
+
+      if (available.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'group-option-empty';
+        empty.textContent = dbGroups.length === 0 ? 'В базе карточек пока нет групп' : 'Подходящих групп не найдено';
+        listBox.appendChild(empty);
+        return;
+      }
+
+      available.forEach(g => {
+        const item = document.createElement('div');
+        item.className = 'group-option-item';
+        item.textContent = g;
+        item.onclick = (e) => {
+          e.stopPropagation();
+          pickerWrap.classList.remove('open');
+          onSelectGroup(g);
+        };
+        listBox.appendChild(item);
+      });
+    };
+
+    searchInput.onclick = (e) => e.stopPropagation();
+    searchInput.oninput = (e) => renderOptions(e.target.value);
+
+    triggerBtn.onclick = (e) => {
+      e.stopPropagation();
+      const wasOpen = pickerWrap.classList.contains('open');
+      document.querySelectorAll('.ult-picker-wrap.open, .custom-filter-select.open, .custom-select.open, .group-selector.open').forEach(el => {
+        el.classList.remove('open');
+      });
+      if (!wasOpen) {
+        pickerWrap.classList.add('open');
+        searchInput.value = '';
+        renderOptions('');
+        setTimeout(() => searchInput.focus(), 20);
+      }
+    };
+
+    dropdown.append(searchInput, listBox);
+    pickerWrap.append(triggerBtn, dropdown);
+    return pickerWrap;
+  };
+
+  const currentUlts = viewedUser.ultGroups || [];
+
+  if (currentUlts.length > 0) {
+    currentUlts.forEach((grp, idx) => {
+      const chip = document.createElement('div');
+      chip.className = 'ult-group-chip';
+      chip.innerHTML = `<span>⭐ ${grp}</span>`;
+
+      if (isOwnProfile) {
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'ult-chip-remove';
+        rmBtn.title = 'Убрать группу';
+        rmBtn.textContent = '✕';
+        rmBtn.onclick = async (e) => {
+          e.stopPropagation();
+          viewedUser.ultGroups.splice(idx, 1);
+          await dbPut('users', viewedUser);
+          renderMain();
+        };
+        chip.appendChild(rmBtn);
+      }
+      ultWrap.appendChild(chip);
+    });
+  }
+
+  if (isOwnProfile && currentUlts.length < 3) {
+    const picker = createGroupPickerControl({
+      isInitialRect: currentUlts.length === 0,
+      onSelectGroup: async (chosenGroup) => {
+        if (!Array.isArray(viewedUser.ultGroups)) viewedUser.ultGroups = [];
+        if (viewedUser.ultGroups.length >= 3) return;
+        viewedUser.ultGroups.push(chosenGroup);
+        await dbPut('users', viewedUser);
+        renderMain();
+      }
+    });
+    ultWrap.appendChild(picker);
+  }
+
+  if (ultWrap.children.length > 0) {
+    infoCol.appendChild(ultWrap);
+  }
 
   if (isOwnProfile) {
     const actionsRow = document.createElement('div');
@@ -4966,9 +5101,8 @@ if (state.currentView === 'profile') {
       main.appendChild(emp);
     } else {
       const grid = document.createElement('div');
-      grid.className = 'cards-grid';
-	dreams.forEach(c => grid.appendChild(createCardElement(c, { mode: isOwnProfile ? 'collection' : 'readonly' })));
-
+      grid.className = 'cards-grid catalog-cards-grid';
+      dreams.forEach(c => grid.appendChild(createCardElement(c, { mode: isOwnProfile ? 'collection' : 'readonly' })));
       main.appendChild(grid);
     }
   } else if (state.profileTab === 'binders') {
@@ -5033,13 +5167,14 @@ if (state.currentView === 'profile') {
       main.appendChild(emp);
     } else {
       const grid = document.createElement('div');
-      grid.className = 'cards-grid';
+      grid.className = 'cards-grid catalog-cards-grid';
       visibleCards.forEach(c => grid.appendChild(createCardElement(c, { mode: isOwnProfile ? 'collection' : 'readonly' })));
       main.appendChild(grid);
     }
   }
   return;
 }
+
 /* 4. Друзья и пользователи */
 if (state.currentView === 'users') {
   if (!state.currentUser) {
@@ -6597,7 +6732,7 @@ main.appendChild(pagination);
 }
 
 document.addEventListener('click', () => {
-  document.querySelectorAll('.chat-settings-dropdown-wrap.open, .custom-filter-select.open, .custom-select.open, .group-selector.open').forEach(el => {
+  document.querySelectorAll('.ult-picker-wrap.open, .chat-settings-dropdown-wrap.open, .custom-filter-select.open, .custom-select.open, .group-selector.open').forEach(el => {
     el.classList.remove('open');
   });
 });
