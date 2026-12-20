@@ -1019,9 +1019,13 @@ async function dbPut(storeName, item) {
     } else if (storeName === 'cards') {
         await sbUpsert('user_cards', userCardToCloudRow(item));
     } else if (storeName === 'chats') {
-        await sbUpsert('chats', chatToCloudRow(item));
+        const ok = await sbUpsert('chats', chatToCloudRow(item));
+        if (!ok) console.error('Не удалось сохранить чат в Supabase:', item);
     } else if (storeName === 'messages') {
-        await sbUpsert('messages', messageToCloudRow(item));
+        const ok = await sbUpsert('messages', messageToCloudRow(item));
+        if (!ok) {
+            await showSiteAlert('Сообщение не сохранилось в облако Supabase. Проверьте таблицы chats и messages.', 'Ошибка облака');
+        }
     }
 }
 
