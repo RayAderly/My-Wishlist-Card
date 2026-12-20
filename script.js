@@ -4906,10 +4906,6 @@ if (state.currentView === 'profile') {
   avatar.className = 'profile-big-avatar';
   avatarZone.appendChild(avatar);
 
-  const avatar = document.createElement('img');
-  avatar.src = viewedUser.avatar || DEFAULT_AVATAR;
-  avatar.className = 'profile-big-avatar';
-
   const infoCol = document.createElement('div');
   infoCol.className = 'profile-info-col';
 
@@ -5125,7 +5121,7 @@ if (state.currentView === 'profile') {
     infoCol.appendChild(friendBtn);
   }
 
-  profileHeader.append(avatar, infoCol);
+  profileHeader.append(avatarZone, infoCol);
   main.appendChild(profileHeader);
 
   const tabs = document.createElement('div');
